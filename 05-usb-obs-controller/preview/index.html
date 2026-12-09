@@ -1,0 +1,473 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SHOOT 01 미리보기 (시뮬레이션)</title>
+<style>
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;overflow:hidden;background:#181410;
+    font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:#f2e9da}
+  #stage{position:fixed;inset:0}
+  canvas{display:block}
+  .panel{background:rgba(20,16,12,.82);border:1px solid rgba(242,233,218,.18);
+    border-radius:12px;backdrop-filter:blur(8px)}
+  #banner{position:fixed;top:14px;left:50%;transform:translateX(-50%);z-index:10;
+    padding:9px 20px;font-size:12.5px;letter-spacing:.06em;text-align:center;max-width:92vw}
+  #banner b{color:#ffb35c}
+  #controls{position:fixed;top:14px;left:14px;z-index:10;padding:12px 14px;width:238px}
+  #controls .t{font-size:11px;letter-spacing:.22em;color:#ffb35c;margin-bottom:9px}
+  #controls button{display:block;width:100%;margin:0 0 7px;padding:9px 10px;border-radius:9px;
+    border:1px solid rgba(242,233,218,.25);background:rgba(242,233,218,.06);color:#f2e9da;
+    font-family:inherit;font-size:12.5px;cursor:pointer;text-align:left}
+  #controls button:hover{border-color:#e8612c}
+  #controls button.rec{background:rgba(224,49,49,.22);border-color:rgba(255,90,90,.5)}
+  #controls button.danger{background:rgba(224,49,49,.12)}
+  #views{display:flex;gap:6px;margin-bottom:0}
+  #views button{text-align:center}
+  #log{position:fixed;left:14px;bottom:14px;z-index:10;padding:11px 14px;width:min(430px,calc(100vw - 28px));
+    font-size:11.5px;line-height:1.65;max-height:32vh;overflow:auto}
+  #log .t{color:#ffb35c;letter-spacing:.18em;font-size:10.5px;margin-bottom:6px}
+  #log .l{white-space:pre-wrap;word-break:break-all;color:#cfc4ae}
+  #log .l b{color:#8affc1;font-weight:400}
+  #log .l .warn{color:#ff8a7a}
+  #timeline{position:fixed;right:14px;bottom:14px;z-index:10;padding:13px 16px;width:min(380px,calc(100vw - 28px))}
+  #timeline .t{font-size:10.5px;letter-spacing:.2em;color:#ffb35c;margin-bottom:8px}
+  #timeline input[type=range]{width:100%;accent-color:#e8612c}
+  #timeline .row{display:flex;justify-content:space-between;font-size:11px;color:#cfc4ae;margin-top:4px}
+  #playBtn{margin-top:9px;width:100%;padding:8px;border-radius:8px;border:1px solid rgba(242,233,218,.3);
+    background:transparent;color:#f2e9da;font-family:inherit;font-size:12px;cursor:pointer}
+  #playBtn:hover{border-color:#e8612c}
+  #hint{position:fixed;right:16px;top:14px;z-index:9;font-size:11px;color:#a2937a;text-align:right;line-height:1.7}
+  @media (max-width:760px){ #controls{width:190px} #hint{display:none} }
+</style>
+</head>
+<body>
+<div id="stage"></div>
+
+<div id="banner" class="panel">⚠ <b>SIMULATION</b> — 브라우저 모의 미리보기입니다. 실제 USB/OBS에는 연결되지 않습니다.</div>
+
+<div id="controls" class="panel">
+  <div class="t">MOCK OBS 컨트롤러</div>
+  <button id="btnRec" class="rec" type="button">● REC 토글 (물리 버튼과 동일)</button>
+  <button id="btnPrev" type="button">◀ SCENE− 이전 장면</button>
+  <button id="btnNext" type="button">SCENE+ 다음 장면 ▶</button>
+  <button id="btnSnap" type="button">◎ SNAP 리플레이 저장 요청</button>
+  <button id="btnLink" class="danger" type="button">⛓ 링크 끊기 시뮬레이션</button>
+  <div id="views">
+    <button data-view="iso" type="button">ISO</button>
+    <button data-view="top" type="button">TOP</button>
+    <button data-view="front" type="button">FRONT</button>
+  </div>
+</div>
+
+<div id="hint">드래그: 회전 · 휠: 확대<br>케이스 위 버튼을 직접 눌러보세요</div>
+
+<div id="log" class="panel">
+  <div class="t">MOCK SERIAL LOG</div>
+  <div id="logLines"></div>
+</div>
+
+<div id="timeline" class="panel">
+  <div class="t">ASSEMBLY TIMELINE · 조립 ↔ 분해</div>
+  <input id="explode" type="range" min="0" max="12" step="0.01" value="0">
+  <div class="row"><span>0s 조립</span><span id="tLabel">0.0s</span><span>12s 분해</span></div>
+  <button id="playBtn" type="button">▶ 타임라인 재생</button>
+</div>
+
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js" } }
+</script>
+<script type="module">
+import * as THREE from 'three';
+
+/* ============ 모의 OBS 상태 (실제 OBS 아님) ============ */
+const SCENES = ['Main', 'Close-up', 'Slides', 'B-roll'];
+const mock = {
+  linked: true,
+  recording: false,          // OBS 실제(모의) 녹화 상태 — LED는 이것만 따른다
+  sceneIdx: 0,
+  recStartWall: null,
+  seq: 0,
+};
+const $ = id => document.getElementById(id);
+function logLine(text, cls='') {
+  const box = $('logLines');
+  const div = document.createElement('div');
+  div.className = 'l';
+  div.innerHTML = text;
+  box.appendChild(div);
+  while (box.children.length > 14) box.removeChild(box.firstChild);
+  $('log').scrollTop = $('log').scrollHeight;
+}
+const esc = s => s.replace(/&/g,'&amp;').replace(/</g,'&lt;');
+
+/* ============ 렌더러/장면 ============ */
+const renderer = new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+$('stage').appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x241c14);
+scene.fog = new THREE.Fog(0x241c14, 420, 900);
+const camera = new THREE.PerspectiveCamera(42, innerWidth/innerHeight, 1, 2000);
+
+const hemi = new THREE.HemisphereLight(0xfff2df, 0x4a3b28, 1.05); scene.add(hemi);
+const key = new THREE.DirectionalLight(0xffe8c8, 2.4);
+key.position.set(90, 130, 80); key.castShadow = true;
+key.shadow.mapSize.set(2048, 2048);
+key.shadow.camera.left = -110; key.shadow.camera.right = 110;
+key.shadow.camera.top = 110; key.shadow.camera.bottom = -110;
+scene.add(key);
+const rim = new THREE.DirectionalLight(0x9fc6ff, 0.7); rim.position.set(-90, 60, -100); scene.add(rim);
+
+/* 데스크 */
+const desk = new THREE.Mesh(new THREE.BoxGeometry(380, 260, 8),
+  new THREE.MeshLambertMaterial({color:0x8a6a4a}));
+desk.position.z = -4; desk.receiveShadow = true; desk.visible = false; scene.add(desk);
+const deskTop = new THREE.Mesh(new THREE.PlaneGeometry(480, 310),
+  new THREE.MeshLambertMaterial({color:0xa07c55}));
+deskTop.rotation.x = -0; deskTop.position.z = 0.1; deskTop.receiveShadow = true;
+deskTop.rotation.x = 0; // XY 평면이 앞을 향하므로 회전 불필요 (z가 위인 이 씬 기준)
+deskTop.visible = false; scene.add(deskTop);
+
+/* 좌표계: z가 위 (Three 기본 y-up과 달리 케이스 설계와 맞추기 위해 그룹을 세운다) */
+const world = new THREE.Group();
+world.rotation.x = -Math.PI/2; // 로컬 z -> 월드 y
+scene.add(world);
+function box(w, d, h, mat, x=0, y=0, z=0, parent=world) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, d, h), mat);
+  m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true;
+  parent.add(m); return m;
+}
+const MAT = {
+  shell: new THREE.MeshLambertMaterial({color:0x2e3138}),
+  shellIn: new THREE.MeshLambertMaterial({color:0x3d424b}),
+  lid: new THREE.MeshLambertMaterial({color:0x353a42}),
+  pico: new THREE.MeshLambertMaterial({color:0x1b7a43}),
+  chip: new THREE.MeshLambertMaterial({color:0x141519}),
+  hole: new THREE.MeshLambertMaterial({color:0x111317}),
+};
+
+box(380, 270, 3, new THREE.MeshLambertMaterial({color:0x6e5138}), 0, 0, -1.5, world);
+const caseGroup = new THREE.Group(); world.add(caseGroup);
+
+/* 하부 쉘 */
+box(96, 64, 2.4, MAT.shell, 0, 0, 1.2, caseGroup);
+box(96, 2.4, 18.6, MAT.shell, 0, 30.8, 11.7, caseGroup);            // 앞벽
+box(59, 2.4, 18.6, MAT.shell, 18.5, -30.8, 11.7, caseGroup);      // 뒷벽 오른쪽 (USB 컷아웃 제외, x -11..48)
+box(27, 2.4, 18.6, MAT.shell, -34.5, -30.8, 11.7, caseGroup);       // 뒷벽 왼쪽 (x -48..-21)
+box(10, 2.4, 5.1, MAT.shell, -16, -30.8, 4.95, caseGroup);          // 컷아웃 아래
+box(10, 2.4, 8.5, MAT.shell, -16, -30.8, 16.75, caseGroup);         // 컷아웃 위
+box(2.4, 59.2, 18.6, MAT.shell, -46.8, 0, 11.7, caseGroup);
+box(2.4, 59.2, 18.6, MAT.shell, 46.8, 0, 11.7, caseGroup);
+/* 나사 보스 */
+const bossGeo = new THREE.CylinderGeometry(3.5, 3.5, 18.6, 16);
+for (const sx of [-1,1]) for (const sy of [-1,1]) {
+  const b = new THREE.Mesh(bossGeo, MAT.shellIn);
+  b.rotation.x = Math.PI/2;
+  b.position.set(sx*42, sy*26, 11.7); b.castShadow = true; caseGroup.add(b);
+}
+
+/* Pico 보드 그룹 */
+const picoGroup = new THREE.Group(); caseGroup.add(picoGroup);
+{
+  const PICO_CX = -16, PICO_CY = -12;
+  box(51, 21, 1, MAT.pico, PICO_CX, PICO_CY, 8.9, picoGroup);
+  // 스탠드오프
+  const soGeo = new THREE.CylinderGeometry(3, 3, 6, 14);
+  for (const dx of [-19.5, 19.5]) for (const dy of [-8.89, 8.89]) {
+    const s = new THREE.Mesh(soGeo, MAT.shellIn);
+    s.rotation.x = Math.PI/2; s.position.set(PICO_CX+dx, PICO_CY+dy, 5.4);
+    picoGroup.add(s);
+  }
+  // 칩/부품 (개략)
+  box(7, 7, 1.2, MAT.chip, PICO_CX-4, PICO_CY, 10, picoGroup);
+  box(5, 4, 1, MAT.chip, PICO_CX+9, PICO_CY+3, 9.9, picoGroup);
+  box(8, 5, 0.8, MAT.chip, PICO_CX+2, PICO_CY-4, 9.8, picoGroup);
+  // micro-USB 커넥터 (뒷벽 쪽)
+  const usb = box(9, 6, 3.2, new THREE.MeshLambertMaterial({color:0xb9c2cc}), PICO_CX, PICO_CY-12.5, 9.6, picoGroup);
+  usb.castShadow = true;
+}
+
+/* OLED 그룹 (보드 + 화면) */
+const oledGroup = new THREE.Group(); caseGroup.add(oledGroup);
+const oledCanvas = document.createElement('canvas'); oledCanvas.width = 512; oledCanvas.height = 256;
+const oledCtx = oledCanvas.getContext('2d');
+const oledTex = new THREE.CanvasTexture(oledCanvas);
+oledTex.colorSpace = THREE.SRGBColorSpace;
+{
+  box(29.2, 26.7, 6.2, new THREE.MeshLambertMaterial({color:0x15181d}), -24, 2, 20.8, oledGroup);
+  const screen = new THREE.Mesh(new THREE.PlaneGeometry(26.6, 19),
+    new THREE.MeshBasicMaterial({map: oledTex}));
+  screen.position.set(-24, 2, 23.95); screen.rotation.z = Math.PI; oledGroup.add(screen);
+  // 지지 레일
+  box(30, 2.5, 11.6, MAT.shellIn, -24, -11.3, 8.2, oledGroup);
+  box(30, 2.5, 11.6, MAT.shellIn, -24, 15.3, 8.2, oledGroup);
+}
+function drawOled() {
+  const g = oledCtx;
+  g.fillStyle = '#05080f'; g.fillRect(0, 0, 512, 256);
+  g.textBaseline = 'middle';
+  if (!mock.linked) {
+    g.fillStyle = '#ff6b5e'; g.font = '700 84px monospace';
+    g.fillText('NO HOST', 44, 104);
+    g.fillStyle = '#8aa0b8'; g.font = '400 38px monospace';
+    g.fillText('USB + bridge check', 44, 188);
+  } else if (mock.recording) {
+    const el = Math.floor((performance.now() - mock.recStartWall) / 1000);
+    const mm = String(Math.floor(el/60)).padStart(2,'0'), ss = String(el%60).padStart(2,'0');
+    g.fillStyle = '#ff4a3d'; g.beginPath(); g.arc(56, 92, 26, 0, 7); g.fill();
+    g.fillStyle = '#ffffff'; g.font = '700 92px monospace';
+    g.fillText(`${mm}:${ss}`, 108, 96);
+    g.fillStyle = '#ffd166'; g.font = '400 44px monospace';
+    g.fillText('SCENE ' + SCENES[mock.sceneIdx], 44, 196);
+  } else {
+    g.fillStyle = '#e8f2ff'; g.font = '700 92px monospace';
+    g.fillText('00:00', 44, 96);
+    g.fillStyle = '#7fb6d9'; g.font = '400 44px monospace';
+    g.fillText('SCENE ' + SCENES[mock.sceneIdx], 44, 196);
+    g.fillStyle = '#5f7d99'; g.font = '400 34px monospace';
+    g.fillText('LINK OK', 44, 238);
+  }
+  oledTex.needsUpdate = true;
+}
+
+/* 리드 (구멍 있는 판) */
+const lidGroup = new THREE.Group(); caseGroup.add(lidGroup);
+function rectPath(cx, cy, w, d) {
+  const p = new THREE.Path();
+  p.moveTo(cx-w/2, cy-d/2); p.lineTo(cx+w/2, cy-d/2); p.lineTo(cx+w/2, cy+d/2); p.lineTo(cx-w/2, cy+d/2); p.closePath();
+  return p;
+}
+{
+  const shape = new THREE.Shape();
+  shape.moveTo(-48, -32); shape.lineTo(48, -32); shape.lineTo(48, 32); shape.lineTo(-48, 32); shape.closePath();
+  shape.holes.push(rectPath(-24, 2, 28.6, 21));                 // OLED 창
+  for (const [bx, bs] of [[-12,12.5],[1,12.5],[14,12.5],[30,16]])
+    shape.holes.push(rectPath(bx, 22, bs, bs));                 // 버튼 구멍
+  const ledHole = new THREE.Path(); ledHole.absarc(42, 12, 1.7, 0, Math.PI*2, true);
+  shape.holes.push(ledHole);
+  for (const sx of [-1,1]) for (const sy of [-1,1]) {
+    const h = new THREE.Path(); h.absarc(sx*42, sy*26, 1.7, 0, Math.PI*2, true); shape.holes.push(h);
+  }
+  const geo = new THREE.ExtrudeGeometry(shape, {depth: 3, bevelEnabled: false});
+  const lid = new THREE.Mesh(geo, MAT.lid);
+  lid.position.z = 21; lid.castShadow = true; lid.receiveShadow = true;
+  lidGroup.add(lid);
+}
+
+/* 버튼 (캡 + 몸체) — 클릭 가능 */
+const buttonMeshes = [];
+function makeButton(id, x, size, color) {
+  const grp = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.BoxGeometry(12, 12, 7),
+    new THREE.MeshLambertMaterial({color:0x1c1f24}));
+  body.position.set(x, 22, 17.5); grp.add(body);
+  const cap = new THREE.Mesh(new THREE.BoxGeometry(size, size, 3.2),
+    new THREE.MeshLambertMaterial({color}));
+  cap.position.set(x, 22, 24.6); cap.castShadow = true;
+  cap.userData.buttonId = id;
+  grp.add(cap); buttonMeshes.push(cap);
+  caseGroup.add(grp);
+  return grp;
+}
+const btnGroups = {
+  scene_prev: makeButton('scene_prev', -12, 11, 0x8a94a6),
+  scene_next: makeButton('scene_next', 1, 11, 0x8a94a6),
+  snap: makeButton('snap', 14, 11, 0xe0a11e),
+  rec: makeButton('rec', 30, 14.5, 0xc0392b),
+};
+/* REC LED */
+const ledMat = new THREE.MeshLambertMaterial({color:0x550f0f, emissive:0x000000});
+const ledMesh = new THREE.Mesh(new THREE.SphereGeometry(1.7, 14, 10), ledMat);
+ledMesh.position.set(42, 12, 24.2); ledMesh.scale.z = 0.7; caseGroup.add(ledMesh);
+
+/* 나사 (분해 시 위로 뜬다) */
+const screwsGroup = new THREE.Group(); caseGroup.add(screwsGroup);
+for (const sx of [-1,1]) for (const sy of [-1,1]) {
+  const s = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 2.6, 2.2, 16),
+    new THREE.MeshLambertMaterial({color:0xb9c2cc}));
+  s.rotation.x = Math.PI/2;
+  s.position.set(sx*42, sy*26, 24); s.castShadow = true; screwsGroup.add(s);
+}
+
+/* ============ 카메라 오빗 (수동) ============ */
+let theta = 0.72, phi = 0.78, dist = 175;
+const target = new THREE.Vector3(0, 0, 12);
+function updateCamera() {
+  const sp = Math.sin(phi), cp = Math.cos(phi);
+  camera.position.set(
+    target.x + dist * sp * Math.cos(theta),
+    target.z + dist * cp,
+    -(target.y + dist * sp * Math.sin(theta)) * -1);
+  // world 그룹이 x축 -90도로 세워져 있어 카메라는 월드 y가 높이
+  camera.position.set(
+    target.x + dist * sp * Math.cos(theta),
+    target.z + dist * cp,
+    target.y - dist * sp * Math.sin(theta));
+  camera.lookAt(target.x, target.z, target.y);
+  camera.up.set(0, 1, 0);
+}
+updateCamera();
+let dragging = false, lx = 0, ly = 0, downX = 0, downY = 0;
+renderer.domElement.addEventListener('pointerdown', e => { dragging = true; lx = downX = e.clientX; ly = downY = e.clientY; });
+addEventListener('pointermove', e => {
+  if (!dragging) return;
+  theta -= (e.clientX - lx) * 0.006;
+  phi = Math.min(1.45, Math.max(0.12, phi - (e.clientY - ly) * 0.005));
+  lx = e.clientX; ly = e.clientY; updateCamera();
+});
+addEventListener('pointerup', e => {
+  const wasClick = dragging && Math.hypot(e.clientX-downX, e.clientY-downY) < 6;
+  dragging = false;
+  if (wasClick) pickButton(e);
+});
+renderer.domElement.addEventListener('wheel', e => {
+  dist = Math.min(420, Math.max(90, dist + e.deltaY * 0.25)); updateCamera();
+}, {passive:true});
+document.querySelectorAll('#views button').forEach(b => {
+  b.addEventListener('click', () => {
+    const v = b.dataset.view;
+    if (v === 'iso') { theta = 0.72; phi = 0.78; }
+    if (v === 'top') { theta = 0.72; phi = 0.14; }
+    if (v === 'front') { theta = 0.0; phi = 1.25; }
+    updateCamera();
+  });
+});
+
+/* ============ 버튼 상호작용 (모의 OBS) ============ */
+const raycaster = new THREE.Raycaster();
+const pointerNDC = new THREE.Vector2();
+function pickButton(e) {
+  pointerNDC.set((e.clientX/innerWidth)*2-1, -(e.clientY/innerHeight)*2+1);
+  raycaster.setFromCamera(pointerNDC, camera);
+  const hits = raycaster.intersectObjects(buttonMeshes, false);
+  if (hits.length) pressButton(hits[0].object.userData.buttonId);
+}
+function pressAnim(id) {
+  const cap = buttonMeshes.find(m => m.userData.buttonId === id);
+  if (!cap) return;
+  cap.position.z = 23.4;
+  setTimeout(() => cap.position.z = 24.6, 160);
+}
+function pressButton(id) {
+  pressAnim(id);
+  mock.seq++;
+  logLine(`→ {"type":"button","id":"${id}","seq":${mock.seq}}`);
+  if (!mock.linked) {
+    logLine(`<span class="warn">링크 끊김: OBS에 명령을 보낼 수 없음 (LED는 꺼진 상태 유지)</span>`);
+    return;
+  }
+  if (id === 'rec') {
+    logLine('브리지: ToggleRecord 요청 중… (LED는 OBS 응답 후 바뀐다)');
+    setTimeout(() => {
+      mock.recording = !mock.recording;
+      mock.recStartWall = mock.recording ? performance.now() : null;
+      logLine(`← <b>state recording=${mock.recording}</b> (OBS 실제 상태 동기화)`);
+      syncLed();
+    }, 260);
+  } else if (id === 'scene_next' || id === 'scene_prev') {
+    const step = id === 'scene_next' ? 1 : -1;
+    mock.sceneIdx = (mock.sceneIdx + step + SCENES.length) % SCENES.length;
+    setTimeout(() => {
+      logLine(`← <b>state scene="${SCENES[mock.sceneIdx]}"</b>`);
+      drawOled();
+    }, 180);
+  } else if (id === 'snap') {
+    setTimeout(() => logLine('← <b>SaveReplayBuffer 요청 완료 (모의)</b>'), 200);
+  }
+}
+function syncLed() {
+  const on = mock.linked && mock.recording;
+  ledMat.color.setHex(on ? 0xff2a1e : 0x550f0f);
+  ledMat.emissive.setHex(on ? 0xff1a0e : 0x000000);
+  drawOled();
+}
+$('btnRec').addEventListener('click', () => pressButton('rec'));
+$('btnNext').addEventListener('click', () => pressButton('scene_next'));
+$('btnPrev').addEventListener('click', () => pressButton('scene_prev'));
+$('btnSnap').addEventListener('click', () => pressButton('snap'));
+$('btnLink').addEventListener('click', () => {
+  mock.linked = !mock.linked;
+  $('btnLink').textContent = mock.linked ? '⛓ 링크 끊기 시뮬레이션' : '⛓ 링크 복구 (상태 재동기화)';
+  if (!mock.linked) {
+    logLine('<span class="warn">링크 끊김: LED OFF + OLED NO HOST</span>');
+  } else {
+    logLine('링크 복구: OBS 상태 재조회 → 동기화');
+    setTimeout(syncLed, 300);
+  }
+  syncLed();
+});
+
+/* ============ 조립/분해 타임라인 ============ */
+const slider = $('explode');
+let playT = null, playing = false;
+function applyExplode(v01) {
+  const e = v01;
+  lidGroup.position.z = e * 30;
+  screwsGroup.position.z = e * 46;
+  oledGroup.position.z = e * 15;
+  picoGroup.position.z = e * 7;
+  btnGroups.rec.position.z = e * 30;
+  btnGroups.scene_prev.position.z = e * 30;
+  btnGroups.scene_next.position.z = e * 30;
+  btnGroups.snap.position.z = e * 30;
+  ledMesh.position.z = 24.2 + e * 30;
+  slider.value = e * 12;
+  $('tLabel').textContent = (e * 12).toFixed(1) + 's';
+}
+slider.addEventListener('input', () => { playing = false; $('playBtn').textContent = '▶ 타임라인 재생'; applyExplode(slider.value / 12); });
+$('playBtn').addEventListener('click', () => {
+  playing = !playing;
+  $('playBtn').textContent = playing ? '❚❚ 일시정지' : '▶ 타임라인 재생';
+  if (playing) playT = performance.now() - (slider.value/12) * 12000;
+});
+
+/* 테스트 파라미터: ?t=0..1 (분해율) ?rec=1 */
+{
+  const q = new URLSearchParams(location.search);
+  if (q.get('t')) applyExplode(parseFloat(q.get('t')));
+  if (q.get('rec')) { mock.recording = true; mock.recStartWall = performance.now() - 65000; }
+}
+
+/* ============ 루프 ============ */
+drawOled(); syncLed();
+logLine('모의 브리지 시작 — 버튼을 누르면 OBS 상태가 동기화됩니다');
+let lastOledSecond = -1;
+function loop(now) {
+  requestAnimationFrame(loop);
+  if (playing) {
+    const el = (now - playT) / 12000;
+    const v = el >= 1 ? 1 : el;
+    applyExplode(v);
+    if (el >= 1) { playing = false; $('playBtn').textContent = '▶ 타임라인 재생'; }
+  }
+  if (mock.recording && mock.linked) {
+    const sec = Math.floor((now - mock.recStartWall) / 1000);
+    if (sec !== lastOledSecond) { lastOledSecond = sec; drawOled(); }
+  }
+  renderer.render(scene, camera);
+}
+requestAnimationFrame(loop);
+
+addEventListener('resize', () => {
+  camera.aspect = innerWidth/innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+renderer.setSize(innerWidth, innerHeight);
+
+/* 검증 훅 */
+window.__shootPreview = {
+  state: () => ({...mock}),
+  press: pressButton,
+  setExplode: v => applyExplode(v),
+  ledOn: () => ledMat.emissive.getHex() !== 0,
+};
+</script>
+</body>
+</html>

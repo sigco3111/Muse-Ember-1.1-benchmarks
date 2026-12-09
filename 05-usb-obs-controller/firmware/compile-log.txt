@@ -1,0 +1,6 @@
+date: 2026-12-09T00:31:12Z
+arduino-cli: arduino-cli  Version: 1.6.0 Commit: 50a0e80da Date: 2026-11-10T15:30:56Z
+core: rp2040:rp2040 (see platform install)
+fqbn: rp2040:rp2040:rpipico
+Sketch uses 74732 bytes (3%) of program storage space. Maximum is 2093056 bytes.
+Global variables use 9836 bytes (3%) of dynamic memory, leaving 252308 bytes for local variables. Maximum is 262144 bytes.

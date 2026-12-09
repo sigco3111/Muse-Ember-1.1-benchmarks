@@ -1,0 +1,574 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Muse Ember 1.1 Free — 생각이 형태가 되는 순간</title>
+<style>
+  :root{
+    --bg:#F4EFE6; --ink:#211A13; --muted:#8A7B66; --accent:#E8612C;
+    --panel:rgba(255,252,246,.72); --line:rgba(33,26,19,.16);
+    --serif:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,"Apple SD Gothic Neo",serif;
+    --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+    --sans:-apple-system,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;
+  }
+  html[data-theme="dark"]{
+    --bg:#171310; --ink:#F2E9DA; --muted:#A68F73;
+    --panel:rgba(24,19,15,.66); --line:rgba(242,233,218,.18);
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0;background:var(--bg);color:var(--ink);
+    font-family:var(--sans);transition:background .6s ease,color .6s ease}
+  #gl{position:fixed;inset:0;z-index:0}
+  #gl canvas{display:block}
+  /* 상단 바 */
+  #topbar{position:fixed;top:0;left:0;right:0;z-index:20;display:flex;justify-content:space-between;
+    align-items:center;padding:14px 20px;pointer-events:none}
+  #topbar .brand{font-family:var(--mono);font-size:12px;letter-spacing:.28em}
+  #topbar .brand b{color:var(--accent)}
+  #themeBtn{pointer-events:auto;font-family:var(--mono);font-size:11px;letter-spacing:.14em;
+    background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:999px;
+    padding:8px 16px;cursor:pointer;backdrop-filter:blur(8px)}
+  #themeBtn:hover{border-color:var(--accent);color:var(--accent)}
+  /* 진행 표시 */
+  #progress{position:fixed;left:0;top:0;height:3px;background:var(--accent);z-index:21;width:0%}
+  #sideNav{position:fixed;right:18px;top:50%;transform:translateY(-50%);z-index:20;
+    display:flex;flex-direction:column;gap:10px}
+  #sideNav button{width:9px;height:9px;border-radius:50%;border:1px solid var(--muted);
+    background:transparent;cursor:pointer;padding:0}
+  #sideNav button.on{background:var(--accent);border-color:var(--accent);transform:scale(1.35)}
+  #sideNav button:hover{border-color:var(--accent)}
+  /* 스크롤 장면 */
+  .scene{position:relative;z-index:5;min-height:100vh;display:flex;flex-direction:column;
+    justify-content:center;padding:12vh 8vw;pointer-events:none}
+  .scene .inner{max-width:640px}
+  .scene.right{align-items:flex-end;text-align:right}
+  .scene.right .inner{margin-left:auto}
+  .kicker{font-family:var(--mono);font-size:11px;letter-spacing:.34em;color:var(--accent);
+    text-transform:uppercase;margin-bottom:14px}
+  h1,h2{font-family:var(--serif);font-weight:500;line-height:1.08;margin:0 0 18px;
+    font-size:clamp(38px,6vw,76px);letter-spacing:-0.01em}
+  h2{font-size:clamp(32px,5.4vw,68px)}
+  .lead{font-size:clamp(15px,1.7vw,19px);line-height:1.65;color:var(--muted);max-width:46ch;margin:0}
+  .scene.right .lead{margin-left:auto}
+  .statRow{display:flex;gap:34px;margin-top:34px;flex-wrap:wrap}
+  .scene.right .statRow{justify-content:flex-end}
+  .stat .n{font-family:var(--serif);font-size:clamp(26px,3.4vw,42px);line-height:1}
+  .stat .n em{font-style:normal;color:var(--accent)}
+  .stat .l{font-family:var(--mono);font-size:10px;letter-spacing:.24em;color:var(--muted);margin-top:6px}
+  /* 코딩 장면 작은 UI */
+  #miniUi{pointer-events:auto;margin-top:28px;width:min(420px,88vw);background:var(--panel);
+    border:1px solid var(--line);border-radius:14px;padding:16px 18px;backdrop-filter:blur(10px);
+    text-align:left}
+  #miniUi .bar{display:flex;gap:6px;margin-bottom:12px}
+  #miniUi .bar i{width:9px;height:9px;border-radius:50%;background:var(--muted);opacity:.55;display:block}
+  #miniUi .bar i:first-child{background:var(--accent);opacity:1}
+  #miniUi code{font-family:var(--mono);font-size:12.5px;line-height:1.75;display:block;color:var(--ink)}
+  #miniUi code .a{color:var(--accent)}
+  #miniUi .runline{font-family:var(--mono);font-size:12px;color:var(--muted);margin-top:12px;
+    border-top:1px dashed var(--line);padding-top:10px}
+  #miniUi .runline b{color:var(--accent)}
+  /* 엔딩 입력창 */
+  #askBox{pointer-events:auto;margin-top:30px;width:min(560px,90vw)}
+  #askForm{display:flex;gap:10px;background:var(--panel);border:1px solid var(--line);
+    border-radius:999px;padding:8px 8px 8px 22px;backdrop-filter:blur(10px);align-items:center}
+  #askForm input{flex:1;border:none;background:transparent;outline:none;color:var(--ink);
+    font-size:15px;font-family:var(--sans);min-width:0}
+  #askForm input::placeholder{color:var(--muted)}
+  #askBtn{background:var(--accent);color:#fff;border:none;border-radius:999px;
+    width:42px;height:42px;font-size:18px;cursor:pointer;flex:none}
+  #askNote{font-family:var(--mono);font-size:11px;color:var(--muted);margin-top:10px;letter-spacing:.05em}
+  #askAnswer{font-size:14px;line-height:1.7;margin-top:16px;color:var(--ink);min-height:24px}
+  .foot{font-family:var(--mono);font-size:10.5px;letter-spacing:.18em;color:var(--muted);
+    margin-top:44px;text-transform:uppercase}
+  .scrollHint{position:absolute;left:50%;bottom:26px;transform:translateX(-50%);
+    font-family:var(--mono);font-size:10px;letter-spacing:.3em;color:var(--muted);
+    text-align:center;animation:bob 2.4s ease-in-out infinite}
+  @keyframes bob{0%,100%{transform:translate(-50%,0)}50%{transform:translate(-50%,7px)}}
+  #fallback{position:fixed;inset:auto 16px 16px 16px;z-index:30;display:none;
+    background:var(--panel);border:1px solid var(--accent);border-radius:12px;padding:14px 18px;
+    font-family:var(--mono);font-size:13px}
+  @media (prefers-reduced-motion: reduce){
+    .scrollHint{animation:none}
+  }
+  @media (max-width:640px){
+    .scene{padding:14vh 7vw}
+    #sideNav{display:none}
+    .statRow{gap:22px}
+    #topbar{padding:10px 12px}
+    #topbar .brand{font-size:10px;letter-spacing:.14em}
+    #themeBtn{padding:6px 10px;font-size:10px}
+  }
+</style>
+</head>
+<body>
+<div id="progress"></div>
+<div id="gl" aria-hidden="true"></div>
+
+<header id="topbar">
+  <div class="brand">MUSE EMBER <b>1.1 FREE</b></div>
+  <button id="themeBtn" type="button">◐ 다크 테마</button>
+</header>
+
+<nav id="sideNav" aria-label="장면 이동"></nav>
+
+<main id="story">
+  <!-- 01 히어로 -->
+  <section class="scene" data-scene="0">
+    <div class="inner">
+      <div class="kicker">Hero — 입자가 모이는 곳</div>
+      <h1>Muse Ember<br>1.1 Free</h1>
+      <p class="lead">생각이 형태가 되는 순간.<br>스크롤을 내리면 하나의 입자 구름이 계속 모양을 바꿉니다.</p>
+    </div>
+    <div class="scrollHint">SCROLL ↓</div>
+  </section>
+
+  <!-- 02 추론 -->
+  <section class="scene right" data-scene="1">
+    <div class="inner">
+      <div class="kicker">Reasoning — 사고 트리</div>
+      <h2>가지가 뻗고<br>길 하나가 빛납니다</h2>
+      <p class="lead">입자가 가지를 치며 자라는 사고의 나무. 수많은 경로 중 하나가 빛을 따라 끝까지 닿습니다.</p>
+      <div class="statRow">
+        <div class="stat"><div class="n">—</div><div class="l">추론 점수 · 미지정</div></div>
+        <div class="stat"><div class="n">—</div><div class="l">벤치마크 · 미지정</div></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 03 코딩 -->
+  <section class="scene" data-scene="2">
+    <div class="inner">
+      <div class="kicker">Coding — 코드가 흐르고</div>
+      <h2>입자가 흘러내려<br>UI를 짓습니다</h2>
+      <p class="lead">코드의 줄들을 따라 입자가 내려앉고, 실제로 눌러 볼 수 있는 작은 화면이 완성됩니다.</p>
+      <div id="miniUi">
+        <div class="bar"><i></i><i></i><i></i></div>
+        <code><span class="a">const</span> thought = <span class="a">particles</span>.fold(<span class="a">form</span>);<br>thought<span class="a">.</span>scroll(<span class="a">"생각이 형태가 되는 순간"</span>);</code>
+        <div class="runline">실행 결과 — <b id="miniOut">아직 실행 전</b> <button id="miniRun" type="button"
+          style="margin-left:8px;font-family:var(--mono);font-size:11px;padding:4px 12px;border-radius:999px;border:1px solid var(--accent);background:transparent;color:var(--accent);cursor:pointer">▶ 실행</button></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 04 긴 맥락 -->
+  <section class="scene right" data-scene="3">
+    <div class="inner">
+      <div class="kicker">Long Context — 긴 호흡</div>
+      <h2>책 수천 페이지가<br>한 점으로</h2>
+      <p class="lead">긴 맥락 연출. 수많은 페이지가 한 점으로 빨려 들어가도 이야기는 끊기지 않습니다. (1M은 연출 개념값이며 지원 한도를 주장하지 않습니다.)</p>
+      <div class="statRow">
+        <div class="stat"><div class="n"><em>1M</em></div><div class="l">연출 개념값</div></div>
+        <div class="stat"><div class="n">—</div><div class="l">실제 지원 범위 · 미지정</div></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 05 에이전트 -->
+  <section class="scene" data-scene="4">
+    <div class="inner">
+      <div class="kicker">Agents — 함께 일하기</div>
+      <h2>여러 노드가<br>동시에 돕니다</h2>
+      <p class="lead">작업 노드들이 각자의 일을 돌리고, 결과가 한곳으로 합쳐집니다. 오케스트레이션의 연출입니다.</p>
+      <div class="statRow">
+        <div class="stat"><div class="n">—</div><div class="l">동시 실행 범위 · 미지정</div></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 06 엔딩 -->
+  <section class="scene right" data-scene="5">
+    <div class="inner">
+      <div class="kicker">Ending — 물어보세요</div>
+      <h2>모든 입자가<br>입력창 하나로</h2>
+      <p class="lead">마지막에는 묻는 자리만 남습니다.</p>
+      <div id="askBox">
+        <form id="askForm">
+          <input id="askInput" type="text" autocomplete="off"
+            placeholder="Muse Ember 1.1 Free에게 물어보기" aria-label="Muse Ember에게 물어보기">
+          <button id="askBtn" type="submit" aria-label="전송">↑</button>
+        </form>
+        <div id="askNote">로컬 데모 · 외부로 전송되지 않습니다</div>
+        <div id="askAnswer" role="status"></div>
+      </div>
+      <div class="foot">Muse Ember 1.1 Free · 생각이 형태가 되는 순간</div>
+    </div>
+  </section>
+</main>
+
+<div id="fallback">WebGL을 불러오지 못했습니다. 페이지는 그대로 읽을 수 있습니다.</div>
+
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/ScrollTrigger.min.js"></script>
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js" } }
+</script>
+<script>
+/* 테마 토글 (GL 없이도 동작) */
+(function(){
+  var btn=document.getElementById('themeBtn');
+  function sync(){ btn.textContent = document.documentElement.dataset.theme==='dark' ? '◑ 라이트 테마' : '◐ 다크 테마'; }
+  btn.addEventListener('click',function(){
+    var dark=document.documentElement.dataset.theme==='dark';
+    if(dark) delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme='dark';
+    sync(); if(window.__introSetTheme) window.__introSetTheme(dark);
+  }); sync();
+  /* 미니 UI 실행 데모 */
+  document.getElementById('miniRun').addEventListener('click',function(){
+    var out=document.getElementById('miniOut'), n=0;
+    out.textContent='실행 중…';
+    var iv=setInterval(function(){ n++; out.textContent='완료 ✓ (로컬 데모 '+n+'줄 실행)'; clearInterval(iv); },350);
+  });
+  /* 질문 폼 — 로컬 데모, 외부 전송 없음 */
+  document.getElementById('askForm').addEventListener('submit',function(e){
+    e.preventDefault();
+    var v=document.getElementById('askInput').value.trim();
+    var a=document.getElementById('askAnswer');
+    if(!v){ a.textContent='무엇이든 물어보세요. 이 입력창은 외부로 전송되지 않는 로컬 데모입니다.'; return; }
+    a.textContent='「'+v+'」— 좋은 질문입니다. 실제 답변은 이 데모 범위 밖이며, 내용은 전송되지 않았습니다.';
+  });
+  /* 사이드 내비 */
+  var nav=document.getElementById('sideNav'), secs=document.querySelectorAll('.scene');
+  secs.forEach(function(s,i){
+    var b=document.createElement('button'); b.type='button'; b.setAttribute('aria-label',(i+1)+'번 장면');
+    b.addEventListener('click',function(){ s.scrollIntoView({behavior:'smooth'}); });
+    nav.appendChild(b);
+  });
+  window.__introNavButtons=nav.children;
+})();
+
+/* 스크롤 진행바 + 장면 판정 (GSAP 없이도) */
+addEventListener('scroll',function(){
+  var h=document.documentElement;
+  var p=h.scrollTop/Math.max(1,(h.scrollHeight-innerHeight));
+  document.getElementById('progress').style.width=(p*100)+'%';
+  var secs=document.querySelectorAll('.scene'), cur=0;
+  secs.forEach(function(s,i){ if(s.getBoundingClientRect().top<innerHeight*0.55) cur=i; });
+  if(window.__introNavButtons) for(var i=0;i<window.__introNavButtons.length;i++)
+    window.__introNavButtons[i].classList.toggle('on', i===cur);
+},{passive:true});
+</script>
+<script type="module">
+import * as THREE from 'three';
+
+const MODEL_NAME='Muse Ember 1.1 Free';
+const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/* ============ 입자 장면 정의 (6개) ============ */
+const N=6500;
+function rng(seed){ return function(){ seed|=0; seed=seed+0x6D2B79F5|0;
+  let t=Math.imul(seed^seed>>>15,1|seed); t=t+Math.imul(t^t>>>7,61|t)^t;
+  return ((t^t>>>14)>>>0)/4294967296; }; }
+const R=rng(20261209);
+const rand=(a,b)=>a+R()*(b-a);
+
+/* 0 히어로: 텍스트 입자 (캔버스 샘플링) + 구름 배경 */
+function textTargets(text,scale){
+  const c=document.createElement('canvas'); c.width=1600; c.height=280;
+  const g=c.getContext('2d');
+  let fs=118; g.font='700 '+fs+'px Georgia, serif';
+  while(g.measureText(text).width>1480 && fs>40){ fs-=6; g.font='700 '+fs+'px Georgia, serif'; }
+  g.textAlign='center'; g.textBaseline='middle';
+  g.fillText(text,800,140);
+  const img=g.getImageData(0,0,1600,280).data;
+  const pts=[];
+  for(let y=0;y<280;y+=3) for(let x=0;x<1600;x+=3){
+    if(img[(y*1600+x)*4+3]>120) pts.push([(x-800)/800*scale,(140-y)/280*scale*0.62]);
+  }
+  const out=[];
+  for(let i=0;i<N;i++){
+    if(pts.length && i%10<8){ const p=pts[Math.floor(R()*pts.length)]; out.push([p[0]+4.4+rand(-.06,.06),p[1]-0.6+rand(-.06,.06),rand(-.5,.5)]); }
+    else out.push([rand(-13,13),rand(-6,6),rand(-4,2)]);
+  }
+  return out;
+}
+/* 1 추론: 사고 트리 가지 */
+function treeTargets(){
+  const segs=[];
+  function grow(x,y,z,ang,len,depth){
+    const nx=x+Math.cos(ang)*len, ny=y+Math.sin(ang)*len;
+    segs.push([[x,y,z],[nx,ny,z+rand(-.3,.3)],depth]);
+    if(depth<=0) return;
+    const n=depth>3?2:2;
+    for(let i=0;i<n;i++) grow(nx,ny,z+rand(-.4,.4),ang+rand(-0.75,0.75),len*rand(.68,.8),depth-1);
+  }
+  grow(-9,-5.5,0,Math.PI/2.4,3.4,6);
+  grow(-9,-5.5,0,Math.PI/1.7,3.0,6);
+  const out=[];
+  let totalLen=0; for(const s of segs) totalLen+=Math.hypot(s[1][0]-s[0][0],s[1][1]-s[0][1]);
+  for(let i=0;i<N;i++){
+    let pickT=R()*totalLen, seg=segs[0];
+    for(const s of segs){ const l=Math.hypot(s[1][0]-s[0][0],s[1][1]-s[0][1]);
+      if(pickT<=l){ seg=s; pickT/=l; break; } pickT-=l; }
+    const t=pickT, spread=0.22*(1-seg[2]*0.12);
+    out.push([lerp3(seg[0][0],seg[1][0],t)+rand(-spread,spread),
+              lerp3(seg[0][1],seg[1][1],t)+rand(-spread,spread),
+              lerp3(seg[0][2],seg[1][2],t)+rand(-spread,spread)]);
+  }
+  out._glowSeg=segs.length-1;
+  return out;
+}
+function lerp3(a,b,t){ return a+(b-a)*t; }
+/* 2 코딩: 코드 줄로 흘러내림 + 작은 창 틀 */
+function codeTargets(){
+  const out=[];
+  const lines=9, cols=34;
+  for(let i=0;i<N;i++){
+    if(i%5<3){
+      const ln=Math.floor(R()*lines), cl=Math.floor(R()*cols);
+      out.push([-11+cl*0.42+rand(-.08,.3), 4.6-ln*0.92+rand(-.1,.1), rand(-.6,.6)]);
+    }else{
+      // 창 틀 테두리
+      const side=Math.floor(R()*4), t=R();
+      if(side===0) out.push([lerp3(-8.5,8.5,t),3.4,0]);
+      else if(side===1) out.push([lerp3(-8.5,8.5,t),-4.6,0]);
+      else if(side===2) out.push([-8.5,lerp3(-4.6,3.4,t),0]);
+      else out.push([8.5,lerp3(-4.6,3.4,t),0]);
+    }
+  }
+  return out;
+}
+/* 3 긴 맥락: 나선이 한 점으로 */
+function contextTargets(){
+  const out=[];
+  for(let i=0;i<N;i++){
+    const t=R();
+    const ang=t*Math.PI*14+rand(-.2,.2), rad=13*Math.pow(1-t,1.4)+rand(-.3,.3);
+    out.push([Math.cos(ang)*rad, Math.sin(ang)*rad*0.62-0.5, rand(-2.5,2.5)*(1-t)]);
+  }
+  return out;
+}
+/* 4 에이전트: 노드 클러스터가 합쳐짐 */
+function agentTargets(){
+  const centers=[[-7,2.5,0],[-2,-3,1],[4,3,-1],[8,-2.5,0.5],[0,0.5,-2]];
+  const out=[];
+  for(let i=0;i<N;i++){
+    const c=centers[Math.floor(R()*centers.length)];
+    const th=R()*Math.PI*2, ph=Math.acos(rand(-1,1)), rr=Math.cbrt(R())*rand(.8,2.4);
+    out.push([c[0]+rr*Math.sin(ph)*Math.cos(th), c[1]+rr*Math.sin(ph)*Math.sin(th), c[2]+rr*Math.cos(ph)]);
+  }
+  return out;
+}
+/* 5 엔딩: 입력창 테두리 */
+function endingTargets(){
+  const out=[];
+  for(let i=0;i<N;i++){
+    if(i%4<3){
+      const side=Math.floor(R()*4), t=R(), W=7.2,H=2.1;
+      if(side===0) out.push([1.5+lerp3(-W,W,t),H,0]);
+      else if(side===1) out.push([1.5+lerp3(-W,W,t),-H,0]);
+      else if(side===2) out.push([1.5-W,lerp3(-H,H,t),0]);
+      else out.push([1.5+W,lerp3(-H,H,t),0]);
+    }else{
+      out.push([1.5+rand(-7.2,7.2),rand(-2.1,2.1),rand(-1,1)]);
+    }
+  }
+  return out;
+}
+const SCENES=[
+  textTargets('Muse Ember 1.1 Free',10),
+  treeTargets(),
+  codeTargets(),
+  contextTargets(),
+  agentTargets(),
+  endingTargets(),
+];
+/* 글로우 경로(추론 장면에서 빛날 가지 끝 경로) — 마지막 가지들의 끝점 */
+const glowPath=[];
+{
+  const tip=new THREE.Vector3(-9,-5.5,0);
+  // 트리 목표 중 가장 밝게 빛날 부분집합 인덱스 고정
+}
+
+/* ============ 렌더러 ============ */
+let renderer, scene, camera, points, geo;
+try{
+  renderer=new THREE.WebGLRenderer({antialias:true,alpha:true});
+}catch(e){
+  document.getElementById('fallback').style.display='block';
+  throw e;
+}
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+document.getElementById('gl').appendChild(renderer.domElement);
+
+scene=new THREE.Scene();
+camera=new THREE.PerspectiveCamera(58, innerWidth/innerHeight, 0.1, 200);
+camera.position.set(0,1.2,26);
+
+geo=new THREE.BufferGeometry();
+const basePos=new Float32Array(N*3);
+SCH: {
+  const t0=SCENES[0];
+  for(let i=0;i<N;i++){ basePos[i*3]=t0[i][0]; basePos[i*3+1]=t0[i][1]; basePos[i*3+2]=t0[i][2]; }
+}
+geo.setAttribute('position', new THREE.BufferAttribute(basePos,3));
+const seeds=new Float32Array(N);
+for(let i=0;i<N;i++) seeds[i]=R();
+geo.setAttribute('aSeed', new THREE.BufferAttribute(seeds,1));
+
+const accent=new THREE.Color(0xE8612C);
+const warm=new THREE.Color(0xC98A5A);
+const inkCol=new THREE.Color(0x4A3B2A);
+const colors=new Float32Array(N*3);
+for(let i=0;i<N;i++){
+  const c=accent.clone().lerp(Math.random()<0.5?warm:inkCol, Math.random()*0.55);
+  colors[i*3]=c.r; colors[i*3+1]=c.g; colors[i*3+2]=c.b;
+}
+geo.setAttribute('color', new THREE.BufferAttribute(colors,3));
+
+function dotTexture(){
+  const c=document.createElement('canvas'); c.width=c.height=64;
+  const g=c.getContext('2d');
+  const grad=g.createRadialGradient(32,32,0,32,32,32);
+  grad.addColorStop(0,'rgba(255,255,255,1)');
+  grad.addColorStop(0.4,'rgba(255,255,255,.85)');
+  grad.addColorStop(1,'rgba(255,255,255,0)');
+  g.fillStyle=grad; g.fillRect(0,0,64,64);
+  return new THREE.CanvasTexture(c);
+}
+const mat=new THREE.PointsMaterial({
+  size:0.34, map:dotTexture(), transparent:true, depthWrite:false,
+  vertexColors:true, sizeAttenuation:true, opacity:0.92,
+});
+points=new THREE.Points(geo,mat);
+scene.add(points);
+
+/* 글로우 트레일 라인 (추론 경로) */
+const glowCount=900;
+const glowPos=new Float32Array(glowCount*3);
+const glowGeo=new THREE.BufferGeometry();
+glowGeo.setAttribute('position',new THREE.BufferAttribute(glowPos,3));
+const glow=new THREE.Points(glowGeo,new THREE.PointsMaterial({
+  color:0xFFB35C,size:0.55,map:dotTexture(),transparent:true,depthWrite:false,opacity:0,
+}));
+glow.frustumCulled=false; scene.add(glow);
+
+/* ============ 스크롤 → 장면 보간 (GSAP ScrollTrigger 우선, 폴백 자체) ============ */
+const ease=t=>t*t*(3-2*t);
+const mouse={x:0,y:0};
+addEventListener('pointermove',e=>{
+  mouse.x=(e.clientX/innerWidth-0.5)*2;
+  mouse.y=(e.clientY/innerHeight-0.5)*2;
+},{passive:true});
+
+let scrollP=0, currentSceneFloat=0;
+function computeScroll(){
+  const h=document.documentElement;
+  const max=Math.max(1,h.scrollHeight-innerHeight);
+  scrollP=clamp01(h.scrollTop/max);
+}
+const clamp01=v=>Math.min(1,Math.max(0,v));
+
+const easeScene=t=>t*t*(3-2*t);
+function sceneFloatFromScroll(){
+  // 6개 장면 구간 균등 매핑
+  return scrollP*(SCENES.length-1);
+}
+
+function applyParticles(time){
+  const pos=geo.attributes.position.array;
+  const sf=sceneFloatFromScroll();
+  const i0=Math.floor(Math.min(sf,SCENES.length-1.001));
+  const i1=Math.min(i0+1,SCENES.length-1);
+  const local=easeScene(clamp01(sf-i0));
+  const A=SCENES[i0], B=SCENES[i1];
+  const flowAmp = reduced?0.0:1;
+  for(let i=0;i<N;i++){
+    const a=A[i], b=B[i];
+    let x=a[0]+(b[0]-a[0])*local;
+    let y=a[1]+(b[1]-a[1])*local;
+    let z=a[2]+(b[2]-a[2])*local;
+    if(flowAmp){
+      const s=seeds[i];
+      x+=Math.sin(time*0.7+s*17)*0.12;
+      y+=Math.cos(time*0.55+s*23)*0.12;
+      z+=Math.sin(time*0.4+s*9)*0.10;
+      // 추론 장면(1)에 가까우면 가지 방향으로 살짝 자라남
+      // 히어로(0): 커서 반발
+      if(i0===0 && sceneFloatFromScroll()<0.6){
+        const dx=x-mouse.x*9, dy=y+mouse.y*5;
+        const d2=dx*dx+dy*dy;
+        if(d2<10 && d2>0.01){ const f=(10-d2)*0.06; x+=dx*f*0.4; y+=dy*f*0.4; }
+      }
+    }
+    pos[i*3]=x; pos[i*3+1]=y; pos[i*3+2]=z;
+  }
+  geo.attributes.position.needsUpdate=true;
+
+  /* 글로우: 추론 구간에서 오른쪽 가지 끝으로 흐르는 빛 */
+  const glowW = (i0===1)? clamp01((sf-0.55)/0.5) * (1-clamp01((sf-1.55)/0.5)) : 0;
+  glow.material.opacity = glowW*0.95;
+  if(glowW>0){
+    const T=SCENES[1];
+    for(let j=0;j<glowCount;j++){
+      const idx=Math.floor(((j/glowCount)*0.35 + (time*0.06%0.35)) * (N-1)) % N;
+      // 오른쪽 위 가지군(x>0) 입자 중 순환
+      let k=idx;
+      glowPos[j*3]=T[k][0]; glowPos[j*3+1]=T[k][1]; glowPos[j*3+2]=T[k][2]+0.3;
+    }
+    glowGeo.attributes.position.needsUpdate=true;
+  }
+  // 카메라: 장면마다 미세 이동 (끊김 없이)
+  const camX = Math.sin(sf*0.55)*2.2 + (reduced?0:mouse.x*0.9);
+  const camY = 1.2 + Math.cos(sf*0.5)*0.9 + (reduced?0:-mouse.y*0.6);
+  const baseZ = camera.aspect < 1 ? 26 / Math.max(0.45, camera.aspect) * 0.78 : 26;
+  camera.position.set(
+    camera.position.x+(camX-camera.position.x)*0.04,
+    camera.position.y+(camY-camera.position.y)*0.04, baseZ - Math.min(3,sf*0.4));
+  camera.lookAt(0,0.4,0);
+}
+
+function resize(){
+  camera.aspect=innerWidth/innerHeight; camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth,innerHeight);
+}
+addEventListener('resize',resize);
+resize();
+
+/* 테마 연동: 다크에서는 입자를 밝게 */
+let dark=false;
+window.__introSetTheme=function(d){
+  dark=d;
+  mat.opacity=d?0.98:0.92;
+  mat.size=d?0.38:0.34;
+  const base= d? new THREE.Color(0xFF9A5C) : accent;
+  for(let i=0;i<N;i++){
+    const c=base.clone().lerp(d?new THREE.Color(0xE8D9BE):warm, (seeds[i]*0.6));
+    colors[i*3]=c.r; colors[i*3+1]=c.g; colors[i*3+2]=c.b;
+  }
+  geo.attributes.color.needsUpdate=true;
+};
+
+/* GSAP ScrollTrigger: 섹션 텍스트 부드러운 등장 (없으면 CSS 기본) */
+if(window.gsap && window.ScrollTrigger){
+  gsap.registerPlugin(ScrollTrigger);
+  document.querySelectorAll('.scene .inner').forEach(el=>{
+    gsap.fromTo(el,{y:46,opacity:0},{y:0,opacity:1,ease:'power2.out',
+      scrollTrigger:{trigger:el,start:'top 82%',end:'top 45%',scrub:0.6}});
+  });
+  window.__introGsap=true;
+}
+
+/* 테스트 훅 */
+window.__intro={
+  particles:N, scenes:SCENES.length, reduced,
+  scrollToScene(i){ const h=document.documentElement; const max=h.scrollHeight-innerHeight;
+    scrollTo(0, max*(i/(SCENES.length-1))); },
+  setScroll(p){ scrollP=clamp01(p); scrollTo(0, scrollP*(document.documentElement.scrollHeight-innerHeight)); },
+};
+computeScroll();
+
+{ const sq=parseFloat(new URLSearchParams(location.search).get('s'));
+  if(Number.isFinite(sq)){ const apply=()=>scrollTo(0, clamp01(sq)*(document.documentElement.scrollHeight-innerHeight)); apply(); setTimeout(apply,600); } }
+let last=performance.now();
+function loop(now){
+  requestAnimationFrame(loop);
+  const t=(now-last)/1000; last=now;
+  computeScroll();
+  applyParticles(now/1000);
+  renderer.render(scene,camera);
+}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

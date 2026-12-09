@@ -1,0 +1,85 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="980" height="620" viewBox="0 0 980 620" font-family="monospace">
+  <rect width="980" height="620" fill="#f7f3ea"/>
+  <text x="490" y="36" text-anchor="middle" font-size="20" fill="#2b2118">SHOOT 01 배선도 (Pico 핀 번호는 데이터시트 Fig.2/4 기준)</text>
+
+  <!-- Pico -->
+  <rect x="70" y="80" width="300" height="470" rx="10" fill="#1b7a43"/>
+  <rect x="185" y="80" width="70" height="26" fill="#cfd6dd"/>
+  <text x="220" y="97" text-anchor="middle" font-size="12" fill="#222">micro-USB</text>
+  <text x="220" y="150" text-anchor="middle" font-size="17" fill="#fff">Raspberry Pi Pico</text>
+  <text x="220" y="172" text-anchor="middle" font-size="12" fill="#cfe8d8">RP2040 · USB CDC</text>
+  <text x="220" y="192" text-anchor="middle" font-size="12" fill="#cfe8d8">온보드 LED GP25 (하트비트)</text>
+  <!-- left pins -->
+  <g font-size="12" fill="#fff">
+    <text x="82" y="244">핀6 GP4 I2C0 SDA ──</text>
+    <text x="82" y="274">핀7 GP5 I2C0 SCL ──</text>
+    <text x="82" y="304">핀8 GND ──</text>
+    <text x="82" y="374">핀19 GP14 REC ──</text>
+    <text x="82" y="404">핀20 GP15 SCENE- ──</text>
+    <text x="82" y="434">핀21 GP16 SCENE+ ──</text>
+    <text x="82" y="464">핀22 GP17 SNAP ──</text>
+    <text x="82" y="494">핀24 GP18 LED ──</text>
+    <text x="82" y="530">핀40 VBUS 5V ──</text>
+  </g>
+  <g fill="#e8c832">
+    <rect x="70" y="232" width="10" height="14"/><rect x="70" y="262" width="10" height="14"/>
+    <rect x="70" y="292" width="10" height="14"/><rect x="70" y="362" width="10" height="14"/>
+    <rect x="70" y="392" width="10" height="14"/><rect x="70" y="422" width="10" height="14"/>
+    <rect x="70" y="452" width="10" height="14"/><rect x="70" y="482" width="10" height="14"/>
+    <rect x="360" y="512" width="14" height="18"/>
+  </g>
+
+  <!-- OLED -->
+  <rect x="560" y="110" width="330" height="190" rx="8" fill="#23272e"/>
+  <rect x="590" y="140" width="270" height="95" fill="#0e1420"/>
+  <text x="725" y="192" text-anchor="middle" font-size="14" fill="#9fd8ff">REC 00:00  Main</text>
+  <text x="725" y="218" text-anchor="middle" font-size="12" fill="#7fb6d9">LINK OK</text>
+  <text x="725" y="132" text-anchor="middle" font-size="13" fill="#fff">Adafruit 326 OLED (I2C 0x3C)</text>
+  <text x="725" y="262" text-anchor="middle" font-size="11" fill="#aab">PCB 29.2x26.7mm · 화면 26.6x19mm</text>
+  <!-- wires to OLED -->
+  <g stroke="#c0392b" stroke-width="3" fill="none">
+    <path d="M374 521 H500 V250 H560"/>
+  </g>
+  <g stroke="#333" stroke-width="3" fill="none">
+    <path d="M80 300 H470 V285 H560"/>
+  </g>
+  <g stroke="#2456a6" stroke-width="3" fill="none">
+    <path d="M80 240 H440 V210 H560"/>
+  </g>
+  <g stroke="#1f6b4a" stroke-width="3" fill="none">
+    <path d="M80 270 H470 V240 H560"/>
+  </g>
+  <g font-size="12" fill="#333">
+    <text x="500" y="205">SDA GP4</text>
+    <text x="480" y="262">SCL GP5</text>
+    <text x="478" y="292">GND</text>
+    <text x="500" y="512">VBUS 5V → VCC</text>
+  </g>
+
+  <!-- Buttons -->
+  <g font-size="13" fill="#2b2118">
+    <text x="560" y="350">택트 스위치 x4 (내부 풀업, 눌림=LOW → GND)</text>
+  </g>
+  <g stroke="#333" stroke-width="2.5">
+    <path d="M80 370 H520 V360 H560" fill="none"/>
+    <path d="M80 400 H520 V390 H560" fill="none"/>
+    <path d="M80 430 H520 V420 H560" fill="none"/>
+    <path d="M80 460 H520 V450 H560" fill="none"/>
+  </g>
+  <g font-size="13">
+    <rect x="560" y="345" width="150" height="30" fill="#c0392b"/><text x="635" y="365" text-anchor="middle" fill="#fff">REC · GP14</text>
+    <rect x="560" y="375" width="150" height="30" fill="#2c3e50"/><text x="635" y="395" text-anchor="middle" fill="#fff">SCENE- · GP15</text>
+    <rect x="560" y="405" width="150" height="30" fill="#2c3e50"/><text x="635" y="425" text-anchor="middle" fill="#fff">SCENE+ · GP16</text>
+    <rect x="560" y="435" width="150" height="30" fill="#7a5a22"/><text x="635" y="455" text-anchor="middle" fill="#fff">SNAP · GP17</text>
+  </g>
+  <text x="735" y="365" font-size="12" fill="#555">→ GND (핀8/공통)</text>
+
+  <!-- LED -->
+  <path d="M80 490 H480 V520" stroke="#c0392b" stroke-width="3" fill="none"/>
+  <circle cx="480" cy="545" r="17" fill="#ff4444" stroke="#8b1a1a" stroke-width="3"/>
+  <text x="510" y="550" font-size="13" fill="#8b1a1a">REC LED (적색) — OBS 실제 녹화 상태일 때만 켜짐</text>
+  <text x="410" y="512" font-size="12" fill="#333">330Ω</text>
+  <rect x="392" y="500" width="44" height="16" fill="#e8c832" stroke="#8a6d00"/>
+
+  <text x="490" y="600" text-anchor="middle" font-size="12" fill="#777">이 그림은 배선 설명용이며 전기 CAD 파일이 아닙니다. 납땜 전 데이터시트 Fig.2로 핀을 대조하세요.</text>
+</svg>

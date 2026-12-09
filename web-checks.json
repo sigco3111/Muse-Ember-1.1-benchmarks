@@ -1,0 +1,80 @@
+{
+  "environment": {
+    "os": "macOS (darwin)",
+    "browser": "Chrome headless (SwiftShader WebGL)",
+    "viewport": "1920x1080",
+    "date": "2026-12-09"
+  },
+  "palace": {
+    "file": "palace.html",
+    "threeVersion": "0.170.0",
+    "bricksTotal": 3996,
+    "partCounts": { "월대": 959, "기둥": 735, "공포": 340, "지붕": 1568, "마당": 394 },
+    "partCountsSum": 3996,
+    "bboxCmModelSpace": { "width": 4941, "depth": 3481, "height": 2547 },
+    "durationSeconds": 32,
+    "checks": [
+      "t=0 assembled", "t=3 bounding box + dimension count-up",
+      "t=10 wireframe + joint highlight sweep orange-to-blue",
+      "t=15 monochrome + roof remains + part count callouts",
+      "t=20 column close-up + warning ring + brace",
+      "t=26 inventory grid", "t=31 stats count-up",
+      "slider scrub to arbitrary frame"
+    ],
+    "screenshot": "palace-final.png"
+  },
+  "hangangCity": {
+    "file": "hangang-city.html",
+    "threeVersion": "0.170.0",
+    "buildings": 150,
+    "cars": 27,
+    "pedestrians": 22,
+    "trafficLights": 15,
+    "colliders": 177,
+    "checks": [
+      "on-foot + driving mode toggle (F)",
+      "delivery mission HUD (distance + timer)",
+      "wanted level hook",
+      "day/night cycle capture",
+      "overview capture"
+    ],
+    "screenshot": "hangang-city-final.png",
+    "note": "60fps is a target, not measured on real hardware in this headless run"
+  },
+  "modelIntro": {
+    "file": "model-intro.html",
+    "threeVersion": "0.170.0",
+    "gsapVersion": "3.12.5",
+    "particles": 6500,
+    "scenes": 6,
+    "checks": [
+      "hero particle text", "reasoning tree + glow path",
+      "coding mini UI", "long-context spiral (1M is staging only)",
+      "agent clusters", "ending input box (local demo, no transmission)",
+      "theme toggle", "prefers-reduced-motion handling"
+    ],
+    "screenshot": "model-intro-final.png"
+  },
+  "novel": {
+    "manuscript": "novel.md",
+    "readingPage": "novel.html",
+    "bodyCharsInclSpaces": 11678,
+    "bodyCharsExclSpaces": 8614,
+    "scenes": 5,
+    "checks": [
+      "title + five-scene outline before body",
+      "ends with printed sheet of paper",
+      "orderer identity not confirmed in one sentence"
+    ],
+    "screenshot": "novel-final.png"
+  },
+  "hardware": {
+    "dir": "05-usb-obs-controller/",
+    "firmwareCompile": "arduino-cli 1.6.0, rp2040:rp2040:rpipico, sketch 74732 bytes, UF2 generated",
+    "hostTests": "8 unittest tests passed (incl. mock obs-websocket integration)",
+    "enclosure": "OpenSCAD manifold render NoError, bbox 96x64x24mm, 794 facets",
+    "screenshot": "05-usb-obs-controller/preview/preview-final.png",
+    "note": "physical build and real OBS link not verified; preview is simulation"
+  },
+  "pageErrors": []
+}

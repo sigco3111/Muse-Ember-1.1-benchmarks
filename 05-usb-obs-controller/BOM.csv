@@ -1,0 +1,11 @@
+ref,part,qty,specification,source_url,notes
+U1,Raspberry Pi Pico (RP2040),1,"51x21mm, micro-USB, 무선 없음. 온보드 LED GP25, VBUS 감지 GP24","https://datasheets.raspberrypi.com/pico/pico-datasheet.pdf","데이터시트 Fig.2 핀아웃, Fig.3 기계 치수, 2.3절 동작 조건(VBUS 5V±10%) 확인. Pico W 아님(무선 제외)"
+U2,Adafruit 326 OLED breakout,1,"0.96in 128x64 SSD1306 I2C, PCB 29.2x26.7mm, 화면 26.6x19mm, 두께 6.2mm, 장착홀 간격 24mm","https://www.adafruit.com/product/326","I2C 주소 0x3C-0x3D 점퍼 선택. 온보드 레귤레이터 5V-ready. 전류는 표시 픽셀 수 의존(약 20mA 예시)"
+SW1,Tactile switch 12x12mm,1,"REC용 큰 버튼, through-hole. 풋프린트 12x12mm + 액추에이터 높이 케이스 설계에 맞춤","-","정확한 제조 부품번호는 구매 시 풋프린트 데이터시트로 대조 (VERIFICATION AT-2). 표준 부품이라 제조원 링크는 구매 확정 시 기입")
+SW2-SW4,Tactile switch 12x12mm,3,"SCENE-/SCENE+/SNAP용. SW1과 동일 계열 권장","-","내부 풀업 사용 (GP14-17)"
+R1,Resistor 330 ohm 1/4W,1,"REC LED 전류 제한, 약 4mA","-","5% 허용오차로 충분"
+D1,LED 3mm red,1,"REC 상태 표시. 고휘도형 권장","-","Vf 약 2.0V 가정, R1로 전류 설정"
+J1,USB cable micro-B,1,"호스트 연결용. 데이터+전원 케이블(micro-USB to USB-A/C)","-","충전 전용 케이블 사용 금지 (데이터 필요)"
+CASE,3D printed enclosure,1,"96x64x24mm, PLA/PETG. enclosure/enclosure.scad + STL","enclosure/enclosure.scad","벽 2.4mm, 리드 3mm, M3 나사 x4"
+SCR1-SCR4,Screw M3x8mm,4,"리드 고정용","-","M2 나사는 Pico 장착용으로 별도 (VERIFICATION AT-2)"
+WIRE,Hookup wire / pin header,1,"OLED-핀 연결용. STEMMA QT 케이블로 대체 가능 (U2)","-","I2C SDA/SCL/VCC/GND 4선"

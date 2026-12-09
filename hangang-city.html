@@ -1,0 +1,1355 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>한강시 — 3인칭 오픈월드</title>
+<style>
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;overflow:hidden;background:#0b1026;
+    font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:#fff}
+  #stage{position:fixed;inset:0}
+  canvas{display:block}
+  .panel{background:rgba(10,14,24,.72);border:1px solid rgba(255,255,255,.16);
+    border-radius:12px;backdrop-filter:blur(6px)}
+  #hud{position:fixed;top:14px;left:14px;padding:10px 14px;font-size:13px;line-height:1.55;z-index:5;min-width:210px}
+  #hud .won{font-size:19px;font-weight:700;color:#ffd166}
+  #stars{letter-spacing:.18em;color:#ff5964;font-size:16px}
+  #clock{color:#9fd8ff}
+  #mission{position:fixed;top:14px;left:50%;transform:translateX(-50%);padding:10px 20px;
+    text-align:center;z-index:5;font-size:14px;max-width:min(92vw,560px)}
+  #mission .mt{font-weight:700;font-size:16px;color:#ffb35c}
+  #mission .ms{color:#cfd8e3;font-size:12.5px;margin-top:2px}
+  #prompt{position:fixed;left:50%;bottom:118px;transform:translateX(-50%);padding:8px 18px;
+    z-index:6;font-size:15px;display:none}
+  #prompt b{color:#ffd166}
+  #toast{position:fixed;left:50%;top:22%;transform:translateX(-50%);padding:10px 26px;z-index:7;
+    font-size:19px;font-weight:700;color:#ffd166;display:none;text-align:center}
+  #speedo{position:fixed;right:16px;bottom:16px;padding:12px 18px;text-align:right;z-index:5;min-width:150px}
+  #speedVal{font-size:38px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
+  #speedUnit{font-size:11px;color:#9fb2c8;letter-spacing:.2em}
+  #gear{color:#ffd166;font-size:13px;margin-top:4px}
+  #speedBarWrap{height:5px;background:rgba(255,255,255,.15);border-radius:3px;margin-top:8px;overflow:hidden}
+  #speedBar{height:100%;width:0%;background:#ff8c42;transition:width .08s linear}
+  #minimapWrap{position:fixed;right:16px;top:14px;padding:8px;z-index:5;text-align:center}
+  #minimap{width:176px;height:176px;border-radius:8px;display:block}
+  #minimapWrap .cap{font-size:10px;color:#9fb2c8;letter-spacing:.3em;margin-top:5px}
+  #help{position:fixed;left:14px;bottom:14px;padding:11px 15px;z-index:5;font-size:11.5px;
+    line-height:1.65;color:#dbe4ef;max-width:340px}
+  #help .t{color:#ffb35c;font-weight:700;font-size:12px;letter-spacing:.1em}
+  #help b{color:#fff}
+  #vignette{position:fixed;inset:0;pointer-events:none;z-index:3;
+    background:radial-gradient(ellipse at center,transparent 62%,rgba(0,0,10,.32) 100%)}
+  @media (max-width:760px){
+    #minimap{width:118px;height:118px} #help{display:none}
+    #hud{min-width:160px;font-size:12px} #speedVal{font-size:29px}
+  }
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<div id="vignette"></div>
+
+<div id="hud" class="panel">
+  <div class="won">₩ <span id="money">0</span></div>
+  <div id="stars">☆☆☆</div>
+  <div id="clock">🕖 07:00</div>
+  <div id="modeLine">🚶 도보</div>
+</div>
+
+<div id="mission" class="panel" style="display:none">
+  <div class="mt" id="missionTitle"></div>
+  <div class="ms" id="missionSub"></div>
+</div>
+
+<div id="minimapWrap" class="panel">
+  <canvas id="minimap" width="176" height="176"></canvas>
+  <div class="cap">한강시 · 북쪽 ↑</div>
+</div>
+
+<div id="prompt" class="panel"></div>
+<div id="toast" class="panel"></div>
+
+<div id="speedo" class="panel">
+  <div id="speedVal">0</div>
+  <div id="speedUnit">KM/H</div>
+  <div id="gear">P</div>
+  <div id="speedBarWrap"><div id="speedBar"></div></div>
+</div>
+
+<div id="help" class="panel">
+  <div class="t">조작 · 구현 요약</div>
+  <div><b>WASD</b> 이동/주행 · <b>Shift</b> 달리기 · <b>Space</b> 점프/드리프트 · <b>F</b> 탑승/하차 · <b>E</b> 미션 · <b>마우스 드래그</b> 시점 · <b>휠</b> 줌</div>
+  <div>1. 시드 기반 도시·강·교량2·고가도로를 절차 생성하고 건물 충돌 AABB를 등록한다.</div>
+  <div>2. 플레이어는 도보/차량 물리를 오가며 신호 대기 AI차와 보행자가 도로를 공유한다.</div>
+  <div>3. 미션 3종(배달·추격 회피·고가 레이스)과 수배 1~3·순찰 추적이 연결된다.</div>
+  <div>4. 180초 낮→노을→밤 순환에 가로등·네온·창문 불빛과 차량 헤드라이트가 켜진다.</div>
+  <div>5. 인스턴싱 건물/나무/가로등과 거리 컬링·카메라 충돌 회피로 60fps를 목표로 한다.</div>
+</div>
+
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js" } }
+</script>
+<script type="module">
+import * as THREE from 'three';
+
+/* ============ 시드·유틸 ============ */
+function mulberry32(seed){ return function(){ seed|=0; seed=seed+0x6D2B79F5|0;
+  let t=Math.imul(seed^seed>>>15,1|seed); t=t+Math.imul(t^t>>>7,61|t)^t;
+  return ((t^t>>>14)>>>0)/4294967296; }; }
+const rnd=mulberry32(20261209);
+const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
+const lerp=(a,b,t)=>a+(b-a)*t;
+const sstep=(a,b,x)=>{ const t=clamp((x-a)/(b-a),0,1); return t*t*(3-2*t); };
+const rand=(a,b)=>a+rnd()*(b-a);
+const pick=a=>a[Math.floor(rnd()*a.length)];
+
+/* ============ 렌더러·장면 ============ */
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.shadowMap.enabled=true;
+renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+renderer.outputColorSpace=THREE.SRGBColorSpace;
+document.getElementById('stage').appendChild(renderer.domElement);
+
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x87b5d9);
+scene.fog=new THREE.Fog(0x87b5d9, 180, 520);
+
+const camera=new THREE.PerspectiveCamera(62, innerWidth/innerHeight, 0.1, 1200);
+const sunLight=new THREE.DirectionalLight(0xffffff,2.6);
+sunLight.castShadow=true;
+sunLight.shadow.mapSize.set(2048,2048);
+sunLight.shadow.camera.left=-90; sunLight.shadow.camera.right=90;
+sunLight.shadow.camera.top=90; sunLight.shadow.camera.bottom=-90;
+sunLight.shadow.camera.far=420; sunLight.shadow.bias=-0.0004;
+scene.add(sunLight); scene.add(sunLight.target);
+const hemi=new THREE.HemisphereLight(0xcfe5ff,0x8a7f66,0.95); scene.add(hemi);
+const amb=new THREE.AmbientLight(0xffffff,0.18); scene.add(amb);
+
+/* 태양·달 구체 */
+const sunBall=new THREE.Mesh(new THREE.SphereGeometry(9,16,16),new THREE.MeshBasicMaterial({color:0xffdf8a,fog:false}));
+const moonBall=new THREE.Mesh(new THREE.SphereGeometry(6,16,16),new THREE.MeshBasicMaterial({color:0xe8eef7,fog:false}));
+scene.add(sunBall,moonBall);
+
+/* ============ 텍스처 ============ */
+function canvasTex(w,h,draw,rx=1,ry=1){
+  const c=document.createElement('canvas'); c.width=w; c.height=h;
+  draw(c.getContext('2d'),w,h);
+  const t=new THREE.CanvasTexture(c);
+  t.wrapS=t.wrapT=THREE.RepeatWrapping; t.repeat.set(rx,ry);
+  t.colorSpace=THREE.SRGBColorSpace; t.anisotropy=4;
+  return t;
+}
+const windowTex=canvasTex(128,256,(g,w,h)=>{
+  g.fillStyle='#8f97a3'; g.fillRect(0,0,w,h);
+  const r2=mulberry32(77);
+  for(let y=8;y<h-10;y+=16) for(let x=8;x<w-10;x+=16){
+    const lit=r2()<0.16;
+    g.fillStyle=lit?'#ffd98a':(r2()<0.5?'#39434f':'#5b6774');
+    g.fillRect(x,y,10,11);
+  }
+},2,3);
+const roadTex=canvasTex(128,128,(g,w,h)=>{
+  g.fillStyle='#3c4046'; g.fillRect(0,0,w,h);
+  g.fillStyle='#454a51'; for(let i=0;i<300;i++) g.fillRect(Math.random()*w,Math.random()*h,2,2);
+  g.fillStyle='#e8c832'; g.fillRect(2,0,4,h);
+},1,18);
+const waterTex=canvasTex(256,256,(g,w,h)=>{
+  g.fillStyle='#33709c'; g.fillRect(0,0,w,h);
+  g.strokeStyle='rgba(190,225,250,.35)'; g.lineWidth=2;
+  for(let i=0;i<40;i++){ const y=Math.random()*h; g.beginPath();
+    g.moveTo(Math.random()*w,y); g.lineTo(Math.random()*w,y+4); g.stroke(); }
+},14,3);
+function signTexture(text,bg,fg){
+  return canvasTex(512,128,(g,w,h)=>{
+    g.fillStyle=bg; g.fillRect(0,0,w,h);
+    g.font=`700 ${text.length>6?56:72}px sans-serif`;
+    g.textAlign='center'; g.textBaseline='middle'; g.fillStyle=fg;
+    g.fillText(text,w/2,h/2+2);
+  });
+}
+
+/* ============ 월드 레이아웃 ============ */
+const ROAD_X=[-120,-60,0,60,120];       // 남북 도로 (x)
+const ROAD_Z=[-70,-10,50,110];          // 동서 도로 (z) — 단, -70은 고가 하부 도로
+const RIVER={z0:-165,z1:-100};
+const BRIDGES_X=[-60,60];
+const DECK={z:-78,y:9,x0:-150,x1:150};  // 고가도로 (도로 z=-70과 평행, 살짝 북쪽)
+const colliders=[]; // {x0,x1,z0,z1}
+function addCollider(x,z,w,d){ colliders.push({x0:x-w/2,x1:x+w/2,z0:z-d/2,z1:z+d/2}); }
+
+/* 지면 */
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(760,760),
+  new THREE.MeshLambertMaterial({color:0x9aa27f}));
+ground.rotation.x=-Math.PI/2; ground.position.set(0,-0.05,10);
+ground.receiveShadow=true; scene.add(ground);
+const sidewalk=new THREE.Mesh(new THREE.PlaneGeometry(380,320),
+  new THREE.MeshLambertMaterial({color:0xb9b3a4}));
+sidewalk.rotation.x=-Math.PI/2; sidewalk.position.set(0,0.02,-5);
+sidewalk.receiveShadow=true; scene.add(sidewalk);
+
+/* 강 */
+const water=new THREE.Mesh(new THREE.PlaneGeometry(760,RIVER.z1-RIVER.z0),
+  new THREE.MeshLambertMaterial({map:waterTex,color:0x9fc6e8,transparent:true,opacity:0.94}));
+water.rotation.x=-Math.PI/2;
+water.position.set(0,-0.5,(RIVER.z0+RIVER.z1)/2);
+scene.add(water);
+/* 강변 제방 */
+for(const z of [RIVER.z1+1.6, RIVER.z0-1.6]){
+  const bank=new THREE.Mesh(new THREE.BoxGeometry(760,1.1,3.2),
+    new THREE.MeshLambertMaterial({color:0x8d8474}));
+  bank.position.set(0,0.4,z); bank.castShadow=true; bank.receiveShadow=true; scene.add(bank);
+}
+
+/* 도로 */
+const roadMat=new THREE.MeshLambertMaterial({map:roadTex});
+function roadEW(z,len=380,x=0,w=11){
+  const m=new THREE.Mesh(new THREE.PlaneGeometry(len,w),roadMat);
+  m.rotation.x=-Math.PI/2; m.rotation.z=Math.PI/2;
+  m.position.set(x,0.06,z); m.receiveShadow=true; scene.add(m);
+  const m2=m.clone(); // 반복 방향 보정용 반대편 차선 느낌 (텍스처 회전 공유)
+}
+function roadNS(x,z0=-185,z1=155,w=11){
+  const len=z1-z0;
+  const m=new THREE.Mesh(new THREE.PlaneGeometry(len,w),roadMat);
+  m.rotation.x=-Math.PI/2; m.rotation.z=Math.PI/2;
+  m.position.set(x,0.06,(z0+z1)/2); m.receiveShadow=true; scene.add(m);
+}
+for(const z of ROAD_Z) roadEW(z);
+for(const x of ROAD_X) roadNS(x);
+roadEW(-178,760,0); // 북안 도로
+
+/* 다리 2개 */
+const bridgeMat=new THREE.MeshLambertMaterial({color:0xa8adb3});
+const bridgeRailMat=new THREE.MeshLambertMaterial({color:0x707880});
+for(const bx of BRIDGES_X){
+  const deckMesh=new THREE.Mesh(new THREE.BoxGeometry(11,1.0,RIVER.z1-RIVER.z0+26),bridgeMat);
+  deckMesh.position.set(bx,1.0,(RIVER.z0+RIVER.z1)/2+2);
+  deckMesh.castShadow=true; deckMesh.receiveShadow=true; scene.add(deckMesh);
+  for(const sx of [-5.2,5.2]){
+    const rail=new THREE.Mesh(new THREE.BoxGeometry(0.5,1.1,RIVER.z1-RIVER.z0+26),bridgeRailMat);
+    rail.position.set(bx+sx,2.0,(RIVER.z0+RIVER.z1)/2+2); rail.castShadow=true; scene.add(rail);
+  }
+  for(const pz of [-140,-116]){
+    const pier=new THREE.Mesh(new THREE.BoxGeometry(8,2.4,4),bridgeRailMat);
+    pier.position.set(bx,0.2,pz); scene.add(pier);
+  }
+}
+/* 고가도로 + 램프 + 기둥 */
+{
+  const deckMat=new THREE.MeshLambertMaterial({color:0x9aa0a6});
+  const deck=new THREE.Mesh(new THREE.BoxGeometry(DECK.x1-DECK.x0,0.9,12),deckMat);
+  deck.position.set((DECK.x0+DECK.x1)/2,DECK.y-0.45,DECK.z);
+  deck.castShadow=true; deck.receiveShadow=true; scene.add(deck);
+  for(const sz of [-5.6,5.6]){
+    const rail=new THREE.Mesh(new THREE.BoxGeometry(DECK.x1-DECK.x0,1.0,0.5),bridgeRailMat);
+    rail.position.set((DECK.x0+DECK.x1)/2,DECK.y+0.9,DECK.z+sz); rail.castShadow=true; scene.add(rail);
+  }
+  const pillarGeo=new THREE.BoxGeometry(1.6,DECK.y,1.6);
+  const pillarMat=new THREE.MeshLambertMaterial({color:0x8b9096});
+  const nP=Math.floor((DECK.x1-DECK.x0)/25)+1;
+  const pillars=new THREE.InstancedMesh(pillarGeo,pillarMat,nP*2);
+  const dummy=new THREE.Object3D(); let pi=0;
+  for(let i=0;i<nP;i++){ const x=DECK.x0+i*25;
+    for(const sz of [-3.6,3.6]){
+      dummy.position.set(x,DECK.y/2,DECK.z+sz); dummy.rotation.set(0,0,0); dummy.scale.set(1,1,1);
+      dummy.updateMatrix(); pillars.setMatrixAt(pi++,dummy.matrix);
+      addCollider(x,DECK.z+sz,2.2,2.2);
+    }
+  }
+  pillars.castShadow=true; scene.add(pillars);
+  // 서쪽 접근 램프
+  const rampLen=42, ramp=new THREE.Mesh(new THREE.BoxGeometry(rampLen,0.8,11),deckMat);
+  ramp.position.set(DECK.x0-rampLen/2,DECK.y/2-0.4,DECK.z);
+  ramp.rotation.z=Math.atan2(DECK.y,rampLen);
+  ramp.castShadow=true; ramp.receiveShadow=true; scene.add(ramp);
+  // 동쪽 보행 계단 (차량은 진입 불가 표시용 계단 블록)
+  for(let i=0;i<9;i++){
+    const st=new THREE.Mesh(new THREE.BoxGeometry(2.2,1,11),deckMat);
+    st.position.set(DECK.x1+2+i*2.0,DECK.y-0.5-i*1.0,DECK.z);
+    st.castShadow=true; st.receiveShadow=true; scene.add(st);
+  }
+}
+
+/* 높이 함수: 지면/다리/고가 (보행·차량 공용, 계단은 보행만) */
+function groundHeightAt(x,z,onFoot=false){
+  // 다리
+  for(const bx of BRIDGES_X){
+    if(Math.abs(x-bx)<5.5 && z>RIVER.z0-14 && z<RIVER.z1+14){
+      const zc=clamp(z,RIVER.z0-6,RIVER.z1+6);
+      const plateau=1.5, rampZ=13;
+      if(zc>RIVER.z1-4) return lerp(plateau,0, clamp((zc-(RIVER.z1-4))/rampZ,0,1));
+      if(zc<RIVER.z0+4) return lerp(plateau,0, clamp(((RIVER.z0+4)-zc)/rampZ,0,1));
+      return plateau;
+    }
+  }
+  // 고가: 램프(서) / 본선 / 계단(동, 보행)
+  if(Math.abs(z-DECK.z)<5.6){
+    if(x>=DECK.x0 && x<=DECK.x1) return DECK.y;
+    if(x<DECK.x0 && x>=DECK.x0-42) return DECK.y*clamp((x-(DECK.x0-42))/42,0,1);
+    if(onFoot && x>DECK.x1 && x<=DECK.x1+20) return DECK.y*clamp(1-(x-DECK.x1)/20,0,1);
+  }
+  return 0;
+}
+
+/* ============ 건물 (인스턴싱) ============ */
+const buildingData=[]; // {x,z,w,d,h,district}
+function districtAt(x,z){
+  if(z<RIVER.z0) return '북안';
+  if(x>15 && z<25) return '업무';
+  if(x<-35 && z>35) return '주택';
+  if(Math.abs(z+10)<28 || (x>-45&&x<45&&z>-40&&z<25)) return '상업';
+  return '혼합';
+}
+{
+  // 블록 격자 로트: 도로에서 떨어진 위치에만 배치
+  for(let gx=-165;gx<=165;gx+=15){
+    for(let gz=-92;gz<=140;gz+=15){
+      if(Math.abs(gz-DECK.z)<13) continue;              // 고가 아래 차선 여유
+      if(ROAD_X.some(rx=>Math.abs(gx-rx)<11)) continue;
+      if(ROAD_Z.some(rz=>Math.abs(gz-rz)<11)) continue;
+      if(gz<RIVER.z1+6) continue; // 강 내부 로트 제외 (남안은 gz>=-92부터)
+      if(Math.abs(gx+30)<16 && Math.abs(gz-8)<14) continue; // 편의점 부지
+      const d=districtAt(gx,gz);
+      const jr=()=> (rnd()-0.5)*4;
+      const x=gx+jr(), z=gz+jr();
+      let w,h,dep;
+      if(d==='업무'){ w=rand(9,13); dep=rand(9,13); h=rand(22,58); }
+      else if(d==='주택'){ w=rand(6,8); dep=rand(6,8); h=rand(3.2,6.5); }
+      else if(d==='상업'){ w=rand(8,11); dep=rand(8,11); h=rand(9,20); }
+      else { w=rand(7,10); dep=rand(7,10); h=rand(6,14); }
+      buildingData.push({x,z,w,d:dep,h,district:d});
+      addCollider(x,z,w+0.4,dep+0.4);
+    }
+  }
+  // 북안 소형 블록
+  for(let gx=-120;gx<=140;gx+=26){
+    if(BRIDGES_X.some(bx=>Math.abs(gx-bx)<14)) continue;
+    const h=rand(4,9);
+    buildingData.push({x:gx+rand(-4,4),z:-190+rand(-3,3),w:rand(8,12),d:rand(8,11),h,district:'북안'});
+    addCollider(gx,-190,12,12);
+  }
+}
+const towerGeo=new THREE.BoxGeometry(1,1,1);
+const towerMat=new THREE.MeshLambertMaterial({map:windowTex,emissive:0xffca7a,emissiveMap:windowTex,emissiveIntensity:0});
+const towers=new THREE.InstancedMesh(towerGeo,towerMat,buildingData.length);
+towers.castShadow=true; towers.receiveShadow=true;
+{
+  const dummy=new THREE.Object3D(); const col=new THREE.Color();
+  const tint={업무:0xb9c2cc,주택:0xd8c9ae,상업:0xcbb7a4,혼합:0xc4bda9,북안:0xb5bdae};
+  buildingData.forEach((b,i)=>{
+    dummy.position.set(b.x,b.h/2,b.z); dummy.scale.set(b.w,b.h,b.d);
+    dummy.rotation.set(0,0,0); dummy.updateMatrix();
+    towers.setMatrixAt(i,dummy.matrix);
+    col.setHex(tint[b.district]||0xffffff).multiplyScalar(rand(0.86,1.06));
+    towers.setColorAt(i,col);
+  });
+}
+scene.add(towers);
+/* 옥상 캡 (창문 텍스처가 지붕에 보이지 않게 덮음) */
+{
+  const capGeo=new THREE.BoxGeometry(1,1,1);
+  const caps=new THREE.InstancedMesh(capGeo,new THREE.MeshLambertMaterial({color:0xffffff}),buildingData.length);
+  const dummy=new THREE.Object3D(); const col=new THREE.Color();
+  buildingData.forEach((b,i)=>{
+    dummy.position.set(b.x,b.h+0.18,b.z); dummy.scale.set(b.w+0.35,0.36,b.d+0.35);
+    dummy.rotation.set(0,0,0); dummy.updateMatrix(); caps.setMatrixAt(i,dummy.matrix);
+    caps.setColorAt(i,col.setHex(pick([0x8b9096,0x7a7568,0x6e6a62,0x9a8f7c])).multiplyScalar(rand(.9,1.05)));
+  });
+  caps.castShadow=true; caps.receiveShadow=true; scene.add(caps);
+}
+/* 옥상 박스 (일부 건물) */
+{
+  const boxGeo=new THREE.BoxGeometry(1,1,1);
+  const boxMat=new THREE.MeshLambertMaterial({color:0x7c8288});
+  const list=buildingData.filter(b=>b.h>14);
+  const m=new THREE.InstancedMesh(boxGeo,boxMat,list.length);
+  const dummy=new THREE.Object3D();
+  list.forEach((b,i)=>{
+    dummy.position.set(b.x+b.w*0.18,b.h+1.1,b.z-b.d*0.15);
+    dummy.scale.set(b.w*0.34,2.2,b.d*0.3); dummy.rotation.set(0,rand(0,3),0);
+    dummy.updateMatrix(); m.setMatrixAt(i,dummy.matrix);
+  });
+  m.castShadow=true; scene.add(m);
+}
+/* 주택 지붕 (삼각 프리즘 인스턴싱) */
+function prismGeometry(){
+  const w=0.58,h=0.42,d=0.58;
+  const A=[-w,0,-d],B=[w,0,-d],C=[w,0,d],D=[-w,0,d],E=[0,h,-d],F=[0,h,d];
+  const tris=[
+    A,B,E,  B,F,E,  B,C,F,  C,D,F,  D,A,F,  D,A,E, // 슬로프+삼각면 근사 (아래 없음)
+  ];
+  const pos=[]; for(const v of tris) pos.push(...v);
+  const g=new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+  g.computeVertexNormals(); return g;
+}
+{
+  const houses=buildingData.filter(b=>b.district==='주택');
+  const roofs=new THREE.InstancedMesh(prismGeometry(),
+    new THREE.MeshLambertMaterial({color:0x9a5a44}),houses.length);
+  const dummy=new THREE.Object3D(); const col=new THREE.Color();
+  houses.forEach((b,i)=>{
+    dummy.position.set(b.x,b.h,b.z);
+    dummy.scale.set(b.w*1.9,b.h*0.62,b.d*1.9);
+    dummy.rotation.set(0,rnd()<0.5?0:Math.PI/2,0);
+    dummy.updateMatrix(); roofs.setMatrixAt(i,dummy.matrix);
+    roofs.setColorAt(i,col.setHex(pick([0x9a5a44,0x6b7a6e,0x54677e,0x8a6a4a])).multiplyScalar(rand(.9,1.05)));
+  });
+  roofs.castShadow=true; scene.add(roofs);
+}
+/* 간판 (한글 네온) */
+const neonSigns=[];
+{
+  const texts=[
+    ['한강마트 편의점','#0d7a4d','#ffffff'],['을지로 국밥','#8c2f22','#ffe9c9'],
+    ['카페 온','#3d2c1e','#ffd9a0'],['약국','#14406e','#ffffff'],
+    ['노래연습장','#5b2a86','#ffc2f0'],['서점 봄','#704214','#fff3d6'],
+    ['치킨하우스','#a83212','#ffffff'],['미용실 리본','#7a2952','#ffd7ea'],
+    ['문구사','#22506e','#e8f6ff'],['분식집 도구','#6e3b12','#ffe2b0'],
+  ];
+  const spots=buildingData.filter(b=>b.district==='상업').slice(0,10);
+  spots.forEach((b,i)=>{
+    const [txt,bg,fg]=texts[i%texts.length];
+    const mat=new THREE.MeshBasicMaterial({map:signTexture(txt,bg,fg),transparent:true,opacity:0.92});
+    const sign=new THREE.Mesh(new THREE.PlaneGeometry(Math.min(b.w*0.92,9),2.3),mat);
+    const side=pick([-1,1]);
+    sign.position.set(b.x,b.h*0.62,b.z+side*(b.d/2+0.12));
+    if(side<0) sign.rotation.y=Math.PI;
+    sign.userData.baseOpacity=0.92;
+    scene.add(sign); neonSigns.push(sign);
+    // 세로 간판도 하나
+    if(i%3===0){
+      const vmat=new THREE.MeshBasicMaterial({map:signTexture(txt.slice(0,3),bg,fg),transparent:true,opacity:0.92});
+      const vs=new THREE.Mesh(new THREE.PlaneGeometry(1.7,6),vmat);
+      vs.position.set(b.x+b.w/2+0.12,b.h*0.55,b.z); vs.rotation.y=Math.PI/2;
+      vs.userData.baseOpacity=0.92; scene.add(vs); neonSigns.push(vs);
+    }
+  });
+  // 업무지구 대형 옥상 글자
+  const roofSign=new THREE.Mesh(new THREE.PlaneGeometry(14,3.4),
+    new THREE.MeshBasicMaterial({map:signTexture('한강시 타워','#1c2733','#9fd8ff')}));
+  const host=buildingData.find(b=>b.district==='업무'&&b.h>44);
+  if(host){ roofSign.position.set(host.x,host.h+2.2,host.z+host.d/2+0.2); roofSign.rotation.x=0; scene.add(roofSign); neonSigns.push(roofSign); roofSign.userData.baseOpacity=1; }
+}
+/* 편의점 특별 건물 (배달 출발점) */
+const STORE_POS={x:-30,z:8};
+{
+  const grp=new THREE.Group();
+  const base=new THREE.Mesh(new THREE.BoxGeometry(13,4.6,9),
+    new THREE.MeshLambertMaterial({color:0xe8e2d2}));
+  base.position.y=2.3; base.castShadow=true; base.receiveShadow=true; grp.add(base);
+  const glass=new THREE.Mesh(new THREE.BoxGeometry(12.2,2.4,0.3),
+    new THREE.MeshLambertMaterial({color:0x7fc4d8,emissive:0x9fe8ff,emissiveIntensity:0.12}));
+  glass.position.set(0,1.9,4.62); grp.add(glass); grp.userData.glass=glass;
+  const sign=new THREE.Mesh(new THREE.PlaneGeometry(11,2.1),
+    new THREE.MeshBasicMaterial({map:signTexture('한강마트 편의점','#0d7a4d','#ffffff')}));
+  sign.position.set(0,4.1,4.72); grp.add(sign); neonSigns.push(sign); sign.userData.baseOpacity=1;
+  const awn=new THREE.Mesh(new THREE.BoxGeometry(13.4,0.25,2),
+    new THREE.MeshLambertMaterial({color:0x3f8a5f}));
+  awn.position.set(0,3.15,5.4); awn.rotation.x=0.28; grp.add(awn);
+  grp.position.set(STORE_POS.x,0,STORE_POS.z);
+  scene.add(grp); addCollider(STORE_POS.x,STORE_POS.z,13.4,9.4);
+}
+/* 나무 (인스턴싱) */
+{
+  const trunkGeo=new THREE.CylinderGeometry(0.16,0.24,1.8,6);
+  const leafGeo=new THREE.ConeGeometry(1.5,3.4,7);
+  const spots=[];
+  for(let x=-170;x<=170;x+=17){ spots.push([x+rand(-3,3),RIVER.z1+6+rand(-1.5,1.5)]); spots.push([x+rand(-3,3),RIVER.z0-6+rand(-1.5,1.5)]); }
+  for(const rx of ROAD_X) for(let z=-80;z<=140;z+=23) spots.push([rx+8.2,z+rand(-4,4)]);
+  const trunks=new THREE.InstancedMesh(trunkGeo,new THREE.MeshLambertMaterial({color:0x6e4a2f}),spots.length);
+  const leafs=new THREE.InstancedMesh(leafGeo,new THREE.MeshLambertMaterial({color:0x4d7a43}),spots.length);
+  const dummy=new THREE.Object3D(); const col=new THREE.Color();
+  spots.forEach(([x,z],i)=>{
+    const s=rand(0.8,1.35);
+    dummy.position.set(x,0.9*s,z); dummy.scale.set(s,s,s); dummy.rotation.set(0,rand(0,3),0);
+    dummy.updateMatrix(); trunks.setMatrixAt(i,dummy.matrix);
+    dummy.position.set(x,(1.8+1.7)*s,z); dummy.updateMatrix(); leafs.setMatrixAt(i,dummy.matrix);
+    leafs.setColorAt(i,col.setHex(0x4d7a43).multiplyScalar(rand(0.82,1.2)));
+  });
+  trunks.castShadow=leafs.castShadow=true; scene.add(trunks,leafs);
+}
+/* 가로등 (인스턴싱, 밤에 emissive) */
+const lampHeadMat=new THREE.MeshLambertMaterial({color:0x555c63,emissive:0xffc46b,emissiveIntensity:0});
+{
+  const poleGeo=new THREE.CylinderGeometry(0.09,0.13,5.2,6);
+  const headGeo=new THREE.SphereGeometry(0.34,8,8);
+  const spots=[];
+  for(const rz of ROAD_Z) for(let x=-165;x<=165;x+=30) spots.push([x,rz+6.4]);
+  for(const rx of ROAD_X) for(let z=-85;z<=140;z+=30) spots.push([rx+6.4,z]);
+  const poles=new THREE.InstancedMesh(poleGeo,new THREE.MeshLambertMaterial({color:0x4c5258}),spots.length);
+  const heads=new THREE.InstancedMesh(headGeo,lampHeadMat,spots.length);
+  const dummy=new THREE.Object3D();
+  spots.forEach(([x,z],i)=>{
+    dummy.position.set(x,2.6,z); dummy.rotation.set(0,0,0); dummy.scale.set(1,1,1);
+    dummy.updateMatrix(); poles.setMatrixAt(i,dummy.matrix);
+    dummy.position.set(x,5.3,z); dummy.updateMatrix(); heads.setMatrixAt(i,dummy.matrix);
+  });
+  scene.add(poles,heads);
+}
+
+/* 신호등 */
+const trafficLights=[];
+{
+  const poleMat=new THREE.MeshLambertMaterial({color:0x2e3338});
+  for(const rx of ROAD_X) for(const rz of ROAD_Z){
+    if(rz===DECK.z+8) continue;
+    const grp=new THREE.Group();
+    const pole=new THREE.Mesh(new THREE.CylinderGeometry(0.11,0.13,4.4,6),poleMat);
+    pole.position.y=2.2; pole.castShadow=true; grp.add(pole);
+    const box=new THREE.Mesh(new THREE.BoxGeometry(0.62,1.7,0.5),poleMat);
+    box.position.y=4.1; grp.add(box);
+    const cols=[0xff4444,0xffbb33,0x33dd66];
+    const lamps=cols.map((c,i)=>{
+      const m=new THREE.Mesh(new THREE.SphereGeometry(0.21,10,10),
+        new THREE.MeshBasicMaterial({color:0x222222}));
+      m.position.set(0,4.62-i*0.52,0.28); grp.add(m);
+      return {mesh:m,onColor:c};
+    });
+    grp.position.set(rx+6.8,0,rz+6.8);
+    grp.rotation.y=-Math.PI/4;
+    scene.add(grp);
+    trafficLights.push({x:rx,z:rz,lamps,phase:((rx+rz)%40+40)%40});
+  }
+}
+function trafficStateAt(light,atX,atZ){
+  // 동서축/남북축 교대: 16초 주기, 동서 7초·황색1.5·남북7초·황색1.5 근사
+  const cyc=((elapsed+light.phase)%16+16)%16;
+  const ns = cyc>=9.5; // 남북 진행
+  const yellow = (cyc>=7&&cyc<8.5)||(cyc>=15&&cyc<16);
+  return ns?'NS':'EW';
+}
+function signalFor(light,headingN){
+  const cyc=((elapsed+light.phase)%16+16)%16;
+  const nsGreen = cyc<7;
+  const ewGreen = cyc>=9.5 && cyc<15;
+  const yellow = (cyc>=7&&cyc<8.5)||(cyc>=15&&cyc<16);
+  if(yellow) return 'Y';
+  const mine = headingN? nsGreen: ewGreen;
+  return mine?'G':'R';
+}
+
+/* ============ 캐릭터 ============ */
+function makeCharacter(shirt=0x3a7bd5,pants=0x2c2c34,skin=0xe8b48c){
+  const g=new THREE.Group();
+  const matS=new THREE.MeshLambertMaterial({color:shirt});
+  const matP=new THREE.MeshLambertMaterial({color:pants});
+  const matSkin=new THREE.MeshLambertMaterial({color:skin});
+  const torso=new THREE.Mesh(new THREE.CapsuleGeometry(0.34,0.62,4,10),matS);
+  torso.position.y=1.18; torso.castShadow=true; g.add(torso);
+  const head=new THREE.Mesh(new THREE.SphereGeometry(0.27,12,10),matSkin);
+  head.position.y=1.92; head.castShadow=true; g.add(head);
+  const cap=new THREE.Mesh(new THREE.CylinderGeometry(0.29,0.3,0.14,12),
+    new THREE.MeshLambertMaterial({color:0xe8612c}));
+  cap.position.y=2.12; g.add(cap);
+  const brim=new THREE.Mesh(new THREE.BoxGeometry(0.34,0.06,0.3),cap.material);
+  brim.position.set(0,2.08,0.3); g.add(brim);
+  const mkLimb=(mat,len,r=0.11)=>{
+    const pivot=new THREE.Group();
+    const m=new THREE.Mesh(new THREE.CapsuleGeometry(r,len,3,8),mat);
+    m.position.y=-(len/2+r*0.5); m.castShadow=true; pivot.add(m); return pivot;
+  };
+  const legL=mkLimb(matP,0.52), legR=mkLimb(matP,0.52);
+  legL.position.set(-0.17,0.82,0); legR.position.set(0.17,0.82,0);
+  const armL=mkLimb(matS,0.42,0.09), armR=mkLimb(matS,0.42,0.09);
+  armL.position.set(-0.46,1.55,0); armR.position.set(0.46,1.55,0);
+  g.add(legL,legR,armL,armR);
+  g.userData={legL,legR,armL,armR,head,torso};
+  return g;
+}
+const playerMesh=makeCharacter(0xe8612c,0x27334d);
+scene.add(playerMesh);
+
+/* 보행자 */
+const pedestrians=[];
+{
+  const shirts=[0x7a8ba0,0xb5524a,0x5d7d5a,0xc2a24a,0x6a5aa8,0x9a7a5a];
+  for(let i=0;i<22;i++){
+    const mesh=makeCharacter(pick(shirts),pick([0x333340,0x5a4a3a,0x2e3d52]));
+    const alongX=rnd()<0.62;
+    let route;
+    if(alongX){
+      const z=pick(ROAD_Z)+rand(-7.6,-6.2)*(rnd()<0.5?1:-1);
+      route=[new THREE.Vector3(-170,0,z),new THREE.Vector3(170,0,z)];
+    }else{
+      const x=pick(ROAD_X)+rand(-7.6,-6.2)*(rnd()<0.5?1:-1);
+      route=[new THREE.Vector3(x,0,-88),new THREE.Vector3(x,0,142)];
+    }
+    if(rnd()<0.4) route.reverse();
+    const ped={mesh,route,t:rnd(),speed:rand(0.008,0.016)*(rnd()<0.5?1:-1),phase:rand(0,6)};
+    pedestrians.push(ped); scene.add(mesh);
+  }
+}
+
+/* ============ 차량 ============ */
+const carColors=[0xc0392b,0x2e6fb0,0xe8e4da,0x333a42,0xe0a11e,0x4d8a5a,0x8a4a7a,0xdde3e8];
+function makeCar(color,isPatrol=false){
+  const g=new THREE.Group();
+  const bodyMat=new THREE.MeshLambertMaterial({color});
+  const body=new THREE.Mesh(new THREE.BoxGeometry(1.9,0.62,4.3),bodyMat);
+  body.position.y=0.62; body.castShadow=true; g.add(body);
+  const hood=new THREE.Mesh(new THREE.BoxGeometry(1.86,0.34,1.0),bodyMat);
+  hood.position.set(0,0.78,1.72); g.add(hood);
+  const cabinMat=new THREE.MeshLambertMaterial({color:isPatrol?0xe8ecf0:0x22303e});
+  const cabin=new THREE.Mesh(new THREE.BoxGeometry(1.66,0.58,2.0),cabinMat);
+  cabin.position.set(0,1.2,-0.15); cabin.castShadow=true; g.add(cabin);
+  const glassMat=new THREE.MeshLambertMaterial({color:0x9fd4e8,emissive:0x88ccee,emissiveIntensity:0.25});
+  const glass=new THREE.Mesh(new THREE.BoxGeometry(1.7,0.4,1.9),glassMat);
+  glass.position.set(0,1.22,-0.15); g.add(glass);
+  const wheelGeo=new THREE.CylinderGeometry(0.34,0.34,0.26,12);
+  const wheelMat=new THREE.MeshLambertMaterial({color:0x1c1e22});
+  const wheels=[];
+  for(const [wx,wz] of [[-0.92,1.45],[0.92,1.45],[-0.92,-1.45],[0.92,-1.45]]){
+    const w=new THREE.Mesh(wheelGeo,wheelMat);
+    w.rotation.z=Math.PI/2; w.position.set(wx,0.34,wz); w.castShadow=true;
+    g.add(w); wheels.push(w);
+  }
+  // 헤드라이트 (밤)
+  const headMat=new THREE.MeshBasicMaterial({color:0xfff2b0,transparent:true,opacity:0.15});
+  for(const sx of [-0.6,0.6]){
+    const hl=new THREE.Mesh(new THREE.SphereGeometry(0.14,8,8),headMat);
+    hl.position.set(sx,0.72,2.18); g.add(hl);
+  }
+  const tailMat=new THREE.MeshBasicMaterial({color:0xff3b30,transparent:true,opacity:0.5});
+  for(const sx of [-0.62,0.62]){
+    const tl=new THREE.Mesh(new THREE.BoxGeometry(0.42,0.16,0.06),tailMat);
+    tl.position.set(sx,0.78,-2.17); g.add(tl);
+  }
+  let lightBar=null;
+  if(isPatrol){
+    lightBar=new THREE.Group();
+    const mk=(c,x)=>{ const m=new THREE.Mesh(new THREE.BoxGeometry(0.55,0.22,0.3),
+      new THREE.MeshBasicMaterial({color:c})); m.position.x=x; lightBar.add(m); return m; };
+    lightBar.userRed=mk(0xff2222,-0.34); lightBar.userBlue=mk(0x2266ff,0.34);
+    lightBar.position.set(0,1.62,-0.15); g.add(lightBar);
+    const stripe=new THREE.Mesh(new THREE.BoxGeometry(1.94,0.3,4.34),
+      new THREE.MeshLambertMaterial({color:0x2456a6}));
+    stripe.position.y=0.62; g.add(stripe);
+  }
+  g.userData={wheels,headMat,tailMat,lightBar,cabin};
+  return g;
+}
+const cars=[]; // {mesh,heading,vel,speed,mode:'parked'|'ai'|'player'|'patrol',route,wp,...}
+function spawnCar(x,z,heading,mode,color){
+  const isPatrol=mode==='patrol';
+  const mesh=makeCar(color??pick(carColors),isPatrol);
+  mesh.position.set(x,groundHeightAt(x,z),z);
+  mesh.rotation.y=heading;
+  scene.add(mesh);
+  const car={mesh,heading,vel:new THREE.Vector3(),mode,speed:0,
+    route:null,wpi:0,waitT:0,lastNearLight:null};
+  cars.push(car); return car;
+}
+/* AI 순환 경로: 블록 한 바퀴 */
+function blockLoop(cx,cz,hw,hd){
+  return [
+    new THREE.Vector3(cx-hw,0,cz-hd), new THREE.Vector3(cx+hw,0,cz-hd),
+    new THREE.Vector3(cx+hw,0,cz+hd), new THREE.Vector3(cx-hw,0,cz+hd),
+  ];
+}
+{
+  // 주차 차량들 (탑승 가능)
+  const parkedSpots=[[-30,26],[35,-28],[-95,72],[88,124],[18,66],[-140,-38],[128,-42],[-52,118],[70,-88]];
+  for(const [x,z] of parkedSpots) spawnCar(x+rand(-2,2),z+rand(-2,2),rand(0,Math.PI*2),'parked');
+  // AI 차량: 도로 루프
+  const loops=[
+    blockLoop(0,-40,60,30), blockLoop(-60,80,60,60), blockLoop(60,80,60,60),
+    blockLoop(0,20,120,40), blockLoop(-120,-40,60,30), blockLoop(120,20,60,45),
+  ];
+  for(let i=0;i<14;i++){
+    const route=loops[i%loops.length];
+    const start=route[i%route.length].clone();
+    const car=spawnCar(start.x+rand(-3,3),start.z,0,'ai');
+    car.route=route; car.wpi=(i+1)%route.length;
+    const target=route[car.wpi];
+    car.heading=Math.atan2(target.x-start.x,target.z-start.z);
+    car.mesh.rotation.y=car.heading;
+    car.speed=rand(6,10);
+  }
+}
+/* 플레이어 차량 (시작 차량, 편의점 앞) */
+const playerCar=spawnCar(STORE_POS.x+9,STORE_POS.z+9,0.4,'parked',0xe8612c);
+playerCar.mode='playerCarReady';
+
+/* 순찰차 풀 */
+const patrols=[];
+for(let i=0;i<3;i++){
+  const c=spawnCar(120-i*40,140,0,'patrol',0x2456a6);
+  c.mesh.visible=false; c.active=false; patrols.push(c);
+}
+
+/* 미션 비콘 */
+function makeBeacon(x,y,z,label){
+  const grp=new THREE.Group();
+  const cyl=new THREE.Mesh(new THREE.CylinderGeometry(1.6,1.6,9,20,1,true),
+    new THREE.MeshBasicMaterial({color:0xff8c1a,transparent:true,opacity:0.30,side:THREE.DoubleSide,depthWrite:false}));
+  cyl.position.y=4.5; grp.add(cyl);
+  const ring=new THREE.Mesh(new THREE.TorusGeometry(2.1,0.16,8,36),
+    new THREE.MeshBasicMaterial({color:0xff8c1a}));
+  ring.rotation.x=Math.PI/2; ring.position.y=0.25; grp.add(ring);
+  const top=new THREE.Mesh(new THREE.OctahedronGeometry(0.7),
+    new THREE.MeshBasicMaterial({color:0xffb35c}));
+  top.position.y=9.6; grp.add(top);
+  grp.position.set(x,y,z); grp.userData={cyl,ring,top,label};
+  scene.add(grp); return grp;
+}
+const beacons={
+  delivery: makeBeacon(STORE_POS.x+2,0,STORE_POS.z+8,'배달'),
+  chase: makeBeacon(60,0,50,'추격 회피'),
+  race: makeBeacon(DECK.x0-30,0,DECK.z,'고가 레이스'),
+};
+const missionMarker=makeBeacon(0,0,0,'목적지');
+missionMarker.visible=false;
+
+/* ============ 상태 ============ */
+const player={ pos:new THREE.Vector3(STORE_POS.x-7,0,STORE_POS.z+14), velY:0, heading:0,
+  onGround:true, walkPhase:0, driving:null };
+let elapsed=0;
+let money=0, wanted=0, hideTimer=0, patrolNearTimer=0;
+let camYaw=0.7, camPitch=0.38, camDist=11;
+const keys={};
+let activeMission=null; // {type,...}
+let toastTimer=null;
+
+const $=id=>document.getElementById(id);
+function toast(text,dur=2600){
+  const t=$('toast'); t.textContent=text; t.style.display='block';
+  clearTimeout(toastTimer); toastTimer=setTimeout(()=>t.style.display='none',dur);
+}
+function setMoney(v){ money=v; $('money').textContent=money.toLocaleString('ko-KR'); }
+function setWanted(v){
+  wanted=clamp(Math.round(v),0,3);
+  $('stars').textContent='★'.repeat(wanted)+'☆'.repeat(3-wanted);
+  patrols.forEach((p,i)=>{
+    if(i<wanted && !p.active){ activatePatrol(p); }
+    if(i>=wanted && p.active){ p.active=false; p.mesh.visible=false; }
+  });
+}
+function activatePatrol(p){
+  p.active=true; p.mesh.visible=true;
+  const px=player.driving?player.driving.mesh.position:player.pos;
+  // 플레이어 주변 도로 위에서 소환
+  p.mesh.position.set(px.x+rand(-70,70),0,clamp(px.z+rand(50,80),-85,140));
+  p.vel.set(0,0,0); p.speed=0;
+}
+function addWanted(v,why){
+  const before=wanted; setWanted(wanted+v);
+  if(wanted>before) toast(`수배 ${wanted}단계${why?' · '+why:''}`);
+}
+
+/* 미션 */
+const DELIVERY_DESTS=[
+  {x:96,z:-32,label:'업무지구 앞'},{x:-96,z:78,label:'주택가 골목'},
+  {x:34,z:118,label:'남쪽 상가'},{x:-128,z:-52,label:'서쪽 블록'},
+];
+function startMission(type){
+  if(activeMission){ toast('진행 중인 미션이 있습니다'); return; }
+  if(type==='delivery'){
+    const dest=pick(DELIVERY_DESTS);
+    activeMission={type,timer:60,dest,phase:'go'};
+    showMission('📦 배달','편의점 앞에서 받아 업무지구·주택가 등 지정 주소로 운반하세요. 시간 제한 60초');
+    moveMarker(dest.x,dest.z);
+    toast('배달 시작! 목적지 비콘으로 이동하세요');
+  }else if(type==='chase'){
+    activeMission={type,timer:80,hide:0};
+    setWanted(2); hideTimer=0;
+    showMission('🚔 추격 따돌리기','순찰차를 따돌리세요. 멀리 떨어져 숨으면 회피 게이지가 찹니다 (80초)');
+    missionMarker.visible=false;
+    toast('수배 2단계! 순찰차에서 벗어나세요');
+  }else if(type==='race'){
+    const cps=[];
+    for(let i=0;i<5;i++) cps.push({x:DECK.x0+18+i*62,z:DECK.z});
+    activeMission={type,timer:75,cps,idx:0};
+    showMission('🏁 고가 레이스','서쪽 램프로 고가도로에 올라 체크로를 순서대로 통과하세요 (75초)');
+    moveMarker(cps[0].x,cps[0].z,DECK.y);
+    toast('고가 레이스 시작! 램프는 서쪽 끝입니다');
+  }
+}
+function moveMarker(x,z,y=0){
+  missionMarker.visible=true;
+  missionMarker.position.set(x, groundHeightAt(x,z,true)*0+ (y||groundHeightAt(x,z,true)), z);
+  if(y) missionMarker.position.y=y;
+}
+function showMission(title,sub){
+  $('mission').style.display='block';
+  $('missionTitle').textContent=title;
+  $('missionSub').textContent=sub;
+}
+function endMission(success,reward,text){
+  activeMission=null; missionMarker.visible=false;
+  $('mission').style.display='none';
+  if(success && reward) setMoney(money+reward);
+  toast(text,dur2label(success));
+}
+function dur2label(ok){ return ok?3200:2600; }
+function completeMission(reward,text){ endMission(true,reward,text); }
+function failMission(text){ endMission(false,0,text); }
+
+/* ============ 충돌 ============ */
+function collideCircle(pos,r){
+  // 건물 AABB
+  for(const c of colliders){
+    if(pos.x>c.x0-r && pos.x<c.x1+r && pos.z>c.z0-r && pos.z<c.z1+r){
+      const dxl=pos.x-(c.x0-r), dxr=(c.x1+r)-pos.x, dzl=pos.z-(c.z0-r), dzr=(c.z1+r)-pos.z;
+      const m=Math.min(dxl,dxr,dzl,dzr);
+      if(m===dxl) pos.x=c.x0-r; else if(m===dxr) pos.x=c.x1+r;
+      else if(m===dzl) pos.z=c.z0-r; else pos.z=c.z1+r;
+      return c;
+    }
+  }
+  return null;
+}
+function collideCars(pos,r,selfCar){
+  for(const c of cars){
+    if(c===selfCar || !c.mesh.visible) continue;
+    const p=c.mesh.position;
+    const dx=pos.x-p.x, dz=pos.z-p.z, d2=dx*dx+dz*dz;
+    if(d2<(r+2.3)*(r+2.3) && d2>0.0001){
+      const d=Math.sqrt(d2), push=(r+2.3-d);
+      pos.x+=dx/d*push; pos.z+=dz/d*push;
+      return c;
+    }
+  }
+  return null;
+}
+
+/* ============ 입력 ============ */
+addEventListener('keydown',e=>{
+  keys[e.code]=true;
+  if(e.code==='KeyF') toggleDriving();
+  if(e.code==='KeyE') tryInteract();
+  if(['Space','ArrowUp','ArrowDown'].includes(e.code)) e.preventDefault();
+});
+addEventListener('keyup',e=>keys[e.code]=false);
+let dragging=false,lastMX=0,lastMY=0;
+renderer.domElement.addEventListener('pointerdown',e=>{ dragging=true; lastMX=e.clientX; lastMY=e.clientY; });
+addEventListener('pointermove',e=>{
+  if(!dragging) return;
+  camYaw-=(e.clientX-lastMX)*0.005;
+  camPitch=clamp(camPitch+(e.clientY-lastMY)*0.004,0.06,1.35);
+  lastMX=e.clientX; lastMY=e.clientY;
+});
+addEventListener('pointerup',()=>dragging=false);
+addEventListener('wheel',e=>{ camDist=clamp(camDist+e.deltaY*0.01,5,26); },{passive:true});
+addEventListener('resize',()=>{
+  camera.aspect=innerWidth/innerHeight; camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth,innerHeight);
+});
+renderer.setSize(innerWidth,innerHeight);
+
+function nearestCar(pos,maxD){
+  let best=null,bd=maxD;
+  for(const c of cars){
+    if(!c.mesh.visible || c.mode==='patrol') continue;
+    const d=c.mesh.position.distanceTo(pos);
+    if(d<bd){ bd=d; best=c; }
+  }
+  return best;
+}
+function toggleDriving(){
+  if(player.driving){
+    const car=player.driving;
+    const side=new THREE.Vector3(Math.sin(car.heading),0,Math.cos(car.heading));
+    const right=new THREE.Vector3(side.z,0,-side.x);
+    player.pos.copy(car.mesh.position).addScaledVector(right,-2.6);
+    player.pos.y=groundHeightAt(player.pos.x,player.pos.z,true);
+    player.heading=car.heading+Math.PI/2;
+    player.velY=0;
+    car.mode='parked'; car.speed=Math.min(car.speed,2);
+    player.driving=null; playerMesh.visible=true;
+    $('modeLine').textContent='🚶 도보';
+    toast('하차했습니다');
+  }else{
+    const car=nearestCar(new THREE.Vector3(player.pos.x,0,player.pos.z),5);
+    if(!car){ toast('가까운 차량이 없습니다'); return; }
+    player.driving=car; car.mode='player';
+    playerMesh.visible=false;
+    $('modeLine').textContent='🚗 주행 중';
+    toast(car.mode==='player'?'운전석에 앉았습니다':'F로 하차할 수 있습니다');
+    if(car===playerCar) toast('운전석에 앉았습니다 · F 하차');
+  }
+}
+function tryInteract(){
+  if(activeMission) return;
+  const p=new THREE.Vector3(player.pos.x,0,player.pos.z);
+  const mp=player.driving?new THREE.Vector3(player.driving.mesh.position.x,0,player.driving.mesh.position.z):p;
+  for(const [type,b] of Object.entries(beacons)){
+    const bp=new THREE.Vector3(b.position.x,0,b.position.z);
+    if(mp.distanceTo(bp)<6){ startMission(type); return; }
+  }
+  toast('미션 비콘(주황 원기둥) 근처에서 E를 누르세요');
+}
+
+/* ============ 업데이트 ============ */
+const SPEEDS={walk:5.2,run:9.5};
+function updatePlayer(dt){
+  if(player.driving){ updateDriving(dt); return; }
+  const fwd=new THREE.Vector3(Math.sin(camYaw+Math.PI),0,Math.cos(camYaw+Math.PI));
+  const right=new THREE.Vector3(fwd.z,0,-fwd.x);
+  const move=new THREE.Vector3();
+  const run=keys.ShiftLeft||keys.ShiftRight;
+  const spd=run?SPEEDS.run:SPEEDS.walk;
+  if(keys.KeyW) move.add(fwd);
+  if(keys.KeyS) move.sub(fwd);
+  if(keys.KeyD) move.add(right);
+  if(keys.KeyA) move.sub(right);
+  const moving=move.lengthSq()>0;
+  if(moving){
+    move.normalize().multiplyScalar(spd*dt);
+    player.pos.add(move);
+    player.heading=Math.atan2(move.x,move.z);
+  }
+  const gy=groundHeightAt(player.pos.x,player.pos.z,true);
+  const floorY=gy;
+  if(keys.Space && player.onGround){ player.velY=6.4; player.onGround=false; }
+  player.velY-=18*dt;
+  player.pos.y+=player.velY*dt;
+  if(player.pos.y<=floorY){ player.pos.y=floorY; player.velY=0; player.onGround=true; }
+  // 강물에 빠지면 얕은 곳으로 복귀
+  if(player.pos.z>RIVER.z0 && player.pos.z<RIVER.z1 && Math.abs(player.pos.x-BRIDGES_X[0])>6 && Math.abs(player.pos.x-BRIDGES_X[1])>6){
+    toast('강물에서는 헤엄칠 수 없습니다');
+    player.pos.z=RIVER.z1+4; player.pos.y=groundHeightAt(player.pos.x,player.pos.z,true);
+  }
+  collideCircle(player.pos,0.55);
+  const hitCar=collideCars(new THREE.Vector3(player.pos.x,0,player.pos.z),0.55,null);
+  playerMesh.position.copy(player.pos);
+  playerMesh.rotation.y=player.heading;
+  if(moving){
+    player.walkPhase+=dt*(run?11:7.5);
+    const s=Math.sin(player.walkPhase);
+    const u=playerMesh.userData;
+    u.legL.rotation.x=s*0.75; u.legR.rotation.x=-s*0.75;
+    u.armL.rotation.x=-s*0.6; u.armR.rotation.x=s*0.6;
+    playerMesh.position.y=player.pos.y+Math.abs(Math.sin(player.walkPhase))*0.06;
+  }else{
+    const u=playerMesh.userData;
+    u.legL.rotation.x*=0.8; u.legR.rotation.x*=0.8; u.armL.rotation.x*=0.8; u.armR.rotation.x*=0.8;
+  }
+}
+const driveState={speed:0,drift:false,shake:0};
+function updateDriving(dt){
+  const car=player.driving, m=car.mesh;
+  const accel=keys.KeyW?1:0, brakeRev=keys.KeyS?1:0;
+  const steer=(keys.KeyA?1:0)-(keys.KeyD?1:0);
+  const hand=keys.Space;
+  driveState.drift=hand;
+  // 속도 모델: 전진 속도 + 측면 마찰 감소(드리프트)
+  const fwd=new THREE.Vector3(Math.sin(car.heading),0,Math.cos(car.heading));
+  const right=new THREE.Vector3(fwd.z,0,-fwd.x);
+  const vel=car.vel.clone(); vel.y=0;
+  let vF=vel.dot(fwd), vR=vel.dot(right);
+  const maxF=34, maxR=-11;
+  if(accel) vF+= (vF<0?26:15)*dt*(1-Math.max(0,vF)/maxF*0.55);
+  if(brakeRev) vF-= (vF>1?30:13)*dt;
+  vF-=vF*0.55*dt;
+  if(!accel&&!brakeRev) vF-=vF*1.4*dt;
+  vF=clamp(vF,maxR,maxF);
+  const latGrip=hand?1.1:7.5;
+  vR-=vR*latGrip*dt;
+  const steerAmt=steer*clamp(Math.abs(vF)/14,0,1)*(vF>=0?1:-1);
+  car.heading+=steerAmt*dt*1.65*(hand?1.35:1);
+  car.vel.copy(fwd).multiplyScalar(vF).addScaledVector(right,vR);
+  const newPos=m.position.clone().addScaledVector(car.vel,dt);
+  // 경사: 고가/다리 높이 추종 (점프 없음)
+  const gy=groundHeightAt(newPos.x,newPos.z,false);
+  const hitB=collideCircle(newPos,1.9);
+  if(hitB){
+    const impact=Math.abs(vF);
+    vF*=-0.32; car.vel.multiplyScalar(0.4);
+    driveState.shake=Math.min(1,impact/22);
+    if(impact>13 && rnd()<0.6) addWanted(1,'난폭 운전 신고');
+    car.vel.copy(fwd).multiplyScalar(vF).addScaledVector(right,vR*0.4);
+    m.position.addScaledVector(car.vel,dt*0.4);
+  }else{
+    m.position.x=newPos.x; m.position.z=newPos.z;
+  }
+  const hitC=collideCars(new THREE.Vector3(m.position.x,0,m.position.z),1.9,car);
+  if(hitC && hitC!==car){
+    const impact=Math.abs(vF);
+    car.vel.multiplyScalar(0.45);
+    hitC.vel.addScaledVector(car.vel.clone().normalize(),impact*0.5);
+    if(impact>11){ addWanted(1,'차량 접촉 사고'); }
+    driveState.shake=Math.min(1,impact/20+0.25);
+  }
+  m.position.y=lerp(m.position.y,groundHeightAt(m.position.x,m.position.z,false),1-Math.exp(-dt*10));
+  m.rotation.y=car.heading;
+  m.rotation.z=lerp(m.rotation.z, clamp(-vR*0.012,-0.06,0.06),0.2);
+  m.rotation.x=lerp(m.rotation.x, clamp(-(accel?0.02:brakeRev?-0.02:0),-0.05,0.05),0.1);
+  const wheelSpin=vF*dt/0.34;
+  for(const w of m.userData.wheels) w.rotation.x+=wheelSpin;
+  car.speed=Math.hypot(car.vel.x,car.vel.z);
+  // 속도계
+  const kmh=Math.round(Math.abs(vF)*3.6);
+  $('speedVal').textContent=kmh;
+  $('gear').textContent= vF<-0.5?'R':(accel?'D':(Math.abs(vF)<0.4?'P':'N'));
+  $('speedBar').style.width=clamp(Math.abs(vF)/maxF*100,0,100)+'%';
+  player.pos.copy(m.position); player.heading=car.heading;
+  // 과속 단속(수배): 순찰 활성 중 과속 유지 시 확률 상승
+  if(Math.abs(vF)>24 && wanted===0 && rnd()<dt*0.05) addWanted(1,'과속 단속');
+}
+function updateAI(dt){
+  const focusPos=player.driving?player.driving.mesh.position:player.pos;
+  for(const car of cars){
+    const m=car.mesh;
+    if(car.mode==='ai' && car.route){
+      const target=car.route[car.wpi];
+      const dx=target.x-m.position.x, dz=target.z-m.position.z;
+      const dist=Math.hypot(dx,dz);
+      if(dist<5){ car.wpi=(car.wpi+1)%car.route.length; }
+      else{
+        const desired=Math.atan2(dx,dz);
+        let dh=desired-car.heading;
+        while(dh>Math.PI)dh-=Math.PI*2; while(dh<-Math.PI)dh+=Math.PI*2;
+        car.heading+=clamp(dh,-1.4*dt,1.4*dt);
+      }
+      // 신호 대기: 다가오는 교차로 신호가 적이면 정지
+      let targetSpeed=car.speed>0?9:8;
+      car.speed=lerp(car.speed,9,dt*1.2);
+      for(const tl of trafficLights){
+        const ddx=tl.x-m.position.x, ddz=tl.z-m.position.z;
+        const dd=Math.hypot(ddx,ddz);
+        if(dd<9){
+          const headingN=Math.abs(Math.sin(car.heading))>0.6;
+          if(signalFor(tl,headingN)==='R'){ targetSpeed=0; break; }
+        }
+      }
+      // 보행자 앞 정지, 앞에 차 있으면 정지
+      for(const ped of pedestrians){
+        if(ped.mesh.position.distanceTo(m.position)<4.5){ targetSpeed=0; break; }
+      }
+      if(targetSpeed===0) car.speed=lerp(car.speed,0,dt*6);
+      const fwd=new THREE.Vector3(Math.sin(car.heading),0,Math.cos(car.heading));
+      car.vel.lerp(fwd.clone().multiplyScalar(car.speed),dt*3);
+      m.position.addScaledVector(car.vel,dt);
+      m.position.y=groundHeightAt(m.position.x,m.position.z,false);
+      m.rotation.y=car.heading;
+      for(const w of m.userData.wheels) w.rotation.x+=car.speed*dt/0.34;
+    }
+    else if(car.mode==='parked' || car.mode==='playerCarReady'){
+      car.speed=lerp(car.speed,0,dt*5);
+      if(car.speed>0.2){
+        const fwd=new THREE.Vector3(Math.sin(car.heading),0,Math.cos(car.heading));
+        m.position.addScaledVector(fwd,car.speed*dt);
+        m.position.y=groundHeightAt(m.position.x,m.position.z,false);
+      }
+    }
+    else if(car.mode==='patrol' && car.active){
+      const tp=focusPos;
+      const dx=tp.x-m.position.x, dz=tp.z-m.position.z;
+      const dist=Math.hypot(dx,dz);
+      const desired=Math.atan2(dx,dz);
+      let dh=desired-car.heading;
+      while(dh>Math.PI)dh-=Math.PI*2; while(dh<-Math.PI)dh+=Math.PI*2;
+      car.heading+=clamp(dh,-1.7*dt,1.7*dt);
+      const chaseSpd=dist>30?26:19;
+      car.speed=lerp(car.speed,chaseSpd,dt*1.6);
+      const fwd=new THREE.Vector3(Math.sin(car.heading),0,Math.cos(car.heading));
+      car.vel.lerp(fwd.clone().multiplyScalar(car.speed),dt*2.5);
+      m.position.addScaledVector(car.vel,dt);
+      const col=collideCircle(m.position,1.9);
+      if(col){ car.heading+=Math.PI*0.6; car.speed*=0.4; }
+      m.position.y=groundHeightAt(m.position.x,m.position.z,false);
+      m.rotation.y=car.heading;
+      for(const w of m.userData.wheels) w.rotation.x+=car.speed*dt/0.34;
+      // 라이트바 번쩍
+      const lb=m.userData.lightBar;
+      if(lb){
+        const ph=Math.floor(elapsed*3)%2===0;
+        lb.userRed.material.color.setHex(ph?0xff2222:0x441111);
+        lb.userBlue.material.color.setHex(ph?0x14244d:0x3366ff);
+      }
+    }
+  }
+}
+function updatePedestrians(dt){
+  for(const ped of pedestrians){
+    const [a,b]=ped.route;
+    ped.t+=ped.speed*dt;
+    if(ped.t>1){ ped.t=1; ped.speed*=-1; }
+    if(ped.t<0){ ped.t=0; ped.speed*=-1; }
+    const p=a.clone().lerp(b,ped.t);
+    p.y=groundHeightAt(p.x,p.z,true)+Math.abs(Math.sin(elapsed*7+ped.phase))*0.05;
+    ped.mesh.position.copy(p);
+    const dir=b.clone().sub(a).multiplyScalar(Math.sign(ped.speed));
+    ped.mesh.rotation.y=Math.atan2(dir.x,dir.z);
+    const s=Math.sin(elapsed*7+ped.phase);
+    const u=ped.mesh.userData;
+    u.legL.rotation.x=s*0.55; u.legR.rotation.x=-s*0.55;
+    u.armL.rotation.x=-s*0.45; u.armR.rotation.x=s*0.45;
+  }
+}
+function updateTrafficLights(){
+  for(const tl of trafficLights){
+    const ew = signalFor(tl,false);
+    const ns = signalFor(tl,true);
+    // 램프 표시: E/W 진행이면 녹색=0? 관례: [적,황,녹] 중 하나만 켬 (동서 기준 표시)
+    const state = ew;
+    tl.lamps.forEach((l,i)=>{
+      const on = (i===0&&state==='R')||(i===1&&state==='Y')||(i===2&&state==='G');
+      l.mesh.material.color.setHex(on?l.onColor:0x1e2226);
+    });
+  }
+}
+function updateMissions(dt){
+  if(!activeMission) return;
+  activeMission.timer-=dt;
+  const focus=player.driving?player.driving.mesh.position:player.pos;
+  if(activeMission.type==='delivery'){
+    const d=activeMission.dest;
+    const dist=Math.hypot(focus.x-d.x,focus.z-d.z);
+    $('missionSub').textContent=`${activeMission.dest.label}까지 ${Math.round(dist)}m · 남은 시간 ${Math.max(0,activeMission.timer).toFixed(0)}초`;
+    if(dist<7){
+      completeMission(15000,`배달 완료! ₩15,000${player.driving?'':' (차량 배달은 덤 보너스 없음)'}`);
+      if(player.driving) setMoney(money); // 기본 보상 포함됨
+      addWanted(0);
+    }else if(activeMission.timer<=0) failMission('배달 시간 초과 — 다시 도전하세요 (E)');
+  }
+  else if(activeMission.type==='chase'){
+    let nearest=1e9;
+    for(const p of patrols){ if(!p.active) continue;
+      nearest=Math.min(nearest,p.mesh.position.distanceTo(focus)); }
+    if(nearest>42) activeMission.hide+=dt; else activeMission.hide=Math.max(0,activeMission.hide-dt*0.5);
+    $('missionSub').textContent=`가장 가까운 순찰차 ${nearest>900?'—':Math.round(nearest)+'m'} · 회피 ${Math.min(10,activeMission.hide).toFixed(1)}/10초 · ${Math.max(0,activeMission.timer).toFixed(0)}초`;
+    if(activeMission.hide>=10){
+      completeMission(20000,'추격 따돌리기 성공! ₩20,000');
+      setWanted(0);
+    }else if(activeMission.timer<=0){
+      failMission('따돌리기 실패 — 순찰이 계속됩니다');
+    }
+  }
+  else if(activeMission.type==='race'){
+    const cp=activeMission.cps[activeMission.idx];
+    const dist=Math.hypot(focus.x-cp.x,focus.z-cp.z);
+    $('missionSub').textContent=`체크로 ${activeMission.idx+1}/${activeMission.cps.length} · ${Math.round(dist)}m · ${Math.max(0,activeMission.timer).toFixed(0)}초`;
+    const fy=focus.y;
+    if(dist<8 && Math.abs(fy-DECK.y)<3.2){
+      activeMission.idx++;
+      toast(`체크로 ${activeMission.idx}/${activeMission.cps.length} 통과!`);
+      if(activeMission.idx>=activeMission.cps.length){
+        const remain=Math.max(0,activeMission.timer);
+        completeMission(12000+Math.round(remain)*200,`고가 레이스 완주! ₩${(12000+Math.round(remain)*200).toLocaleString('ko-KR')}`);
+      }else{
+        const n=activeMission.cps[activeMission.idx];
+        moveMarker(n.x,n.z,DECK.y);
+      }
+    }else if(activeMission.timer<=0) failMission('레이스 시간 초과 — 램프에서 다시 시작하세요');
+  }
+  if(activeMission && activeMission.type==='chase'){
+    // 숨으면 수배 감소
+    let near=false;
+    for(const p of patrols) if(p.active && p.mesh.position.distanceTo(focus)<30) near=true;
+    if(!near){ hideTimer+=dt; if(hideTimer>6){ hideTimer=0; setWanted(wanted-1); if(wanted>0) toast(`수배 ${wanted}단계로 하락`); } }
+    else hideTimer=0;
+  }
+}
+/* 카메라 */
+const camPosSmooth=new THREE.Vector3(player.pos.x-8,7,player.pos.z+9);
+function updateCamera(dt){
+  const target=player.driving?player.driving.mesh.position.clone().setY(player.driving.mesh.position.y+1.6)
+                             :player.pos.clone().setY(player.pos.y+1.6);
+  let dist=camDist;
+  if(player.driving && Math.abs(player.driving.vel.x)+Math.abs(player.driving.vel.z)>4) dist=camDist+3;
+  const cy=Math.cos(camPitch), sy=Math.sin(camPitch);
+  const off=new THREE.Vector3(
+    Math.sin(camYaw)*cy, sy, Math.cos(camYaw)*cy).multiplyScalar(dist);
+  const desired=target.clone().add(off);
+  // 카메라 충돌 회피: 건물 AABB 밖으로 밀고 최소 높이 유지
+  const gy=groundHeightAt(desired.x,desired.z,false)+1.2;
+  // 건물 높이 근사: 내부면 위로
+  for(const b of buildingData){
+    if(desired.x>b.x-b.w/2-1 && desired.x<b.x+b.w/2+1 && desired.z>b.z-b.d/2-1 && desired.z<b.z+b.d/2+1){
+      desired.y=Math.max(desired.y,b.h+2);
+    }
+  }
+  desired.y=Math.max(desired.y,gy);
+  desShake: {
+    if(driveState.shake>0.01){
+      desired.x+=rand(-1,1)*driveState.shake*0.5;
+      desired.y+=rand(-1,1)*driveState.shake*0.3;
+      driveState.shake*=Math.exp(-dt*4);
+    }
+  }
+  camPosSmooth.lerp(desired,1-Math.exp(-dt*(dragging?18:7)));
+  if(camPosSmooth.lengthSq()===0) camPosSmooth.copy(desired);
+  camera.position.copy(camPosSmooth);
+  camera.lookAt(target.x,target.y+0.4,target.z);
+  // 그림자 카메라를 플레이어에 고정
+  const focus=player.driving?player.driving.mesh.position:player.pos;
+  sunLight.position.set(focus.x+sunDirVec.x*160,Math.max(30,sunDirVec.y*160),focus.z+sunDirVec.z*160);
+  sunLight.target.position.copy(focus);
+}
+/* 낮/밤 사이클 (180초) */
+const sunDirVec=new THREE.Vector3(0,1,0);
+const skyDay=new THREE.Color(0x87b5d9), skySunset=new THREE.Color(0xe8895a), skyNight=new THREE.Color(0x0b1026);
+const fogDay=new THREE.Color(0xa8c8e2), fogNight=new THREE.Color(0x141a30);
+let nightFactor=0;
+function updateDayCycle(){
+  const cyc=(elapsed%180)/180;
+  const ang=cyc*Math.PI*2 + 0.5; // 시작: 아침(상승 중), 한 주기 안에 낮→노을→밤
+  const elev=Math.sin(ang);
+  const azim=Math.cos(ang);
+  sunDirVec.set(azim*0.55,Math.max(elev,-0.35),0.45).normalize();
+  const dayF=sstep(-0.08,0.25,elev);
+  const duskF=clamp(1-Math.abs(elev)*3.2,0,1)*(elev>-0.15?1:0.4);
+  nightFactor=1-dayF;
+  const sky=skyNight.clone().lerp(skyDay,dayF).lerp(skySunset,duskF*0.45*(1-nightFactor*0.4));
+  scene.background.copy(sky);
+  scene.fog.color.copy(fogNight.clone().lerp(fogDay,dayF));
+  scene.fog.near=lerp(90,190,dayF); scene.fog.far=lerp(300,540,dayF);
+  sunLight.intensity=lerp(0.12,2.6,sstep(-0.05,0.35,elev));
+  sunLight.color.setHex(elev<0.18?0xffb37a:0xffffff);
+  hemi.intensity=lerp(0.25,0.95,dayF);
+  amb.intensity=lerp(0.10,0.20,dayF);
+  const focus=player.driving?player.driving.mesh.position:player.pos;
+  sunBall.position.copy(focus).addScaledVector(sunDirVec,480);
+  sunBall.material.opacity=1; sunBall.visible=elev>-0.12;
+  moonBall.position.copy(focus).addScaledVector(sunDirVec.clone().multiplyScalar(-1).setY(Math.abs(sunDirVec.y)+0.35),480);
+  moonBall.visible=elev<0.15;
+  // 밤 조명
+  lampHeadMat.emissiveIntensity=nightFactor*2.2;
+  towerMat.emissiveIntensity=nightFactor*0.85;
+  for(const s of neonSigns){
+    const base=s.userData.baseOpacity??0.92;
+    s.material.opacity=lerp(base,1,nightFactor*0.5);
+  }
+  for(const car of cars){
+    const u=car.mesh.userData;
+    if(u.headMat) u.headMat.opacity=lerp(0.15,0.95,nightFactor);
+    if(u.tailMat) u.tailMat.opacity=lerp(0.5,1,nightFactor);
+  }
+  // 시계: 07:00 시작, 180초=24시간
+  const hours=(7+cyc*24)%24;
+  const hh=Math.floor(hours), mm=Math.floor((hours-hh)*60);
+  $('clock').textContent=`${nightFactor>0.55?'🌙':'🕖'} ${String(hh).padStart(2,'0')}:${String(mm).padStart(2,'0')}`;
+}
+/* 미니맵 */
+const mmCtx=$('minimap').getContext('2d');
+function mmX(x){ return (x+190)/380*176; }
+function mmY(z){ return (z+200)/360*176; }
+function drawMinimap(){
+  const g=mmCtx, W=176,H=176;
+  g.fillStyle='#2a2f26'; g.fillRect(0,0,W,H);
+  g.fillStyle='#1d4e6e'; g.fillRect(0,mmY(RIVER.z0),W,mmY(RIVER.z1)-mmY(RIVER.z0));
+  g.fillStyle='#3a4048';
+  for(const rx of ROAD_X) g.fillRect(mmX(rx)-1,0,2,H);
+  for(const rz of ROAD_Z) g.fillRect(0,mmY(rz)-1,W,2);
+  g.fillStyle='#565e68';
+  g.fillRect(0,mmY(DECK.z)-1,W,3);
+  for(const bx of BRIDGES_X) g.fillRect(mmX(bx)-2,mmY(RIVER.z0),4,mmY(RIVER.z1)-mmY(RIVER.z0));
+  // 건물 흔적(업무지구)
+  g.fillStyle='rgba(255,255,255,.18)';
+  for(const b of buildingData){ if(b.h>20) g.fillRect(mmX(b.x)-1,mmY(b.z)-1,2,2); }
+  // 미션 비콘
+  const pulse=0.6+0.4*Math.sin(elapsed*5);
+  g.fillStyle=`rgba(255,140,26,${pulse})`;
+  for(const b of Object.values(beacons)){
+    g.beginPath(); g.arc(mmX(b.position.x),mmY(b.position.z),4,0,7); g.fill();
+  }
+  if(activeMission && missionMarker.visible){
+    g.strokeStyle='#ffb35c'; g.lineWidth=2;
+    g.beginPath(); g.arc(mmX(missionMarker.position.x),mmY(missionMarker.position.z),6+Math.sin(elapsed*5)*2,0,7); g.stroke();
+  }
+  // 차량
+  for(const c of cars){
+    if(!c.mesh.visible) continue;
+    if(c===player.driving) continue;
+    const p=c.mesh.position;
+    g.fillStyle=c.mode==='patrol'?(Math.floor(elapsed*3)%2?'#ff4444':'#4488ff'):'#dfe6ee';
+    g.fillRect(mmX(p.x)-1.5,mmY(p.z)-1.5,3,3);
+  }
+  // 플레이어
+  const fp=player.driving?player.driving.mesh.position:player.pos;
+  const hd=player.driving?player.driving.heading:player.heading;
+  g.save(); g.translate(mmX(fp.x),mmY(fp.z)); g.rotate(Math.atan2(Math.sin(hd),-Math.cos(hd))+Math.PI);
+  g.fillStyle='#ff8c1a'; g.beginPath(); g.moveTo(0,-6); g.lineTo(4,5); g.lineTo(-4,5); g.closePath(); g.fill();
+  g.restore();
+}
+/* 프롬프트 표시 */
+function updatePrompt(){
+  const el=$('prompt');
+  let html='';
+  if(!player.driving){
+    const car=nearestCar(new THREE.Vector3(player.pos.x,0,player.pos.z),5);
+    if(car) html='<b>F</b> 차량 탑승';
+  }else html='<b>F</b> 하차 · <b>Space</b> 드리프트';
+  if(!activeMission){
+    const mp=player.driving?player.driving.mesh.position:player.pos;
+    for(const [type,b] of Object.entries(beacons)){
+      if(Math.hypot(mp.x-b.position.x,mp.z-b.position.z)<6)
+        html+=` &nbsp; <b>E</b> ${b.userData.label} 미션 시작`;
+    }
+  }
+  if(html){ el.innerHTML=html; el.style.display='block'; }
+  else el.style.display='none';
+}
+/* 비콘 애니메이션 */
+function updateBeacons(){
+  for(const b of Object.values(beacons)){
+    b.userData.ring.scale.setScalar(1+0.12*Math.sin(elapsed*3));
+    b.userData.top.rotation.y=elapsed*1.6;
+    b.userData.top.position.y=9.6+Math.sin(elapsed*2.2)*0.5;
+    b.userData.cyl.material.opacity=0.22+0.1*Math.sin(elapsed*2.6)+(nightFactor*0.12);
+  }
+  if(missionMarker.visible){
+    missionMarker.userData.ring.scale.setScalar(1+0.16*Math.sin(elapsed*4));
+    missionMarker.userData.top.rotation.y=elapsed*2;
+  }
+}
+
+/* ============ 검증 훅 ================= */
+window.__hangang={
+  buildings:buildingData.length, cars:cars.length, pedestrians:pedestrians.length,
+  trafficLights:trafficLights.length,
+  getState(){ return {money,wanted,active:activeMission?activeMission.type:null,
+    playerPos:player.pos.toArray(), driving:!!player.driving, elapsed}; },
+  teleport(x,z,y=null){ player.pos.set(x,y??groundHeightAt(x,z,true),z); },
+  setCycle(s){ elapsed=s; },
+  startMission, toggleDriving, setWanted,
+  camDist:()=>camDist, graph:()=>({colliders:colliders.length}),
+};
+
+/* URL 테스트 파라미터: ?cam=overview ?t=초 ?pos=x,z */
+{
+  const q=new URLSearchParams(location.search);
+  if(q.get('cam')==='overview'){ camDist=26; camPitch=1.05; camYaw=0.85;
+    camPosSmooth.set(player.pos.x+55,70,player.pos.z+70); }
+  if(q.get('t')) elapsed=parseFloat(q.get('t'))||0;
+  if(q.get('pos')){ const [x,z]=q.get('pos').split(',').map(Number);
+    if(Number.isFinite(x)&&Number.isFinite(z)) player.pos.set(x,groundHeightAt(x,z,true),z); }
+  if(q.get('drive')==='1'){ player.pos.copy(playerCar.mesh.position); toggleDriving(); }
+  if(q.get('mission')){ const mt=q.get('mission'); if(['delivery','chase','race'].includes(mt)) startMission(mt); }
+  if(q.get('wanted')) setWanted(parseInt(q.get('wanted'))||0);
+}
+
+/* ============ 메인 루프 ============ */
+const clockT=new THREE.Clock();
+let frame=0;
+function loop(){
+  requestAnimationFrame(loop);
+  const dt=Math.min(0.05,clockT.getDelta());
+  elapsed+=dt;
+  updatePlayer(dt);
+  updateAI(dt);
+  updatePedestrians(dt);
+  updateTrafficLights();
+  updateMissions(dt);
+  updateDayCycle();
+  updateCamera(dt);
+  updateBeacons();
+  updatePrompt();
+  waterTex.offset.x=(elapsed*0.008)%1;
+  if(frame++%2===0) drawMinimap();
+  renderer.render(scene,camera);
+}
+playerMesh.position.copy(player.pos);
+loop();
+
+scene.traverse(o=>{ if(o.isInstancedMesh) o.frustumCulled=false; });
+
+/* 시작 안내 */
+setTimeout(()=>toast('한강시에 오신 것을 환영합니다 — 주황 비콘에서 미션을 시작하세요 (E)'),600);
+</script>
+</body>
+</html>

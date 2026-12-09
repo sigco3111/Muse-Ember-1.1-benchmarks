@@ -1,0 +1,771 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>근정전 브릭 모션 — 32s</title>
+<style>
+  :root{ --cream:#F2EEE6; --accent:#E8612C; --ink:#2B2620; --line:#D8CFBB; }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:var(--cream);color:var(--ink);
+    font-family:ui-monospace,SFMono-Regular,Menlo,monospace;overflow:hidden}
+  #stage{position:fixed;inset:0}
+  canvas{display:block}
+  .hud{position:fixed;left:0;right:0;display:flex;justify-content:center;pointer-events:none;z-index:5}
+  #topbar{top:14px;gap:18px;align-items:center}
+  .pill{background:rgba(242,238,230,.82);border:1px solid var(--line);border-radius:999px;
+    padding:6px 14px;font-size:13px;letter-spacing:.08em}
+  .pill b{color:var(--accent);font-weight:700}
+  #labels{position:fixed;inset:0;pointer-events:none;z-index:4}
+  .dim{position:absolute;transform:translate(-50%,-50%);color:var(--accent);
+    font-size:15px;font-weight:700;letter-spacing:.06em;text-shadow:0 1px 0 var(--cream);white-space:nowrap}
+  .dim small{display:block;font-size:10px;color:#8A7B5E;font-weight:400;text-align:center}
+  .callout{position:absolute;transform:translate(8px,-50%);font-size:12px;color:var(--ink);
+    background:rgba(242,238,230,.78);border:1px solid var(--line);padding:3px 8px;border-radius:6px;white-space:nowrap}
+  .callout b{color:var(--accent)}
+  #warn{position:absolute;left:50%;top:18%;transform:translateX(-50%);font-size:22px;color:var(--accent);
+    font-weight:700;letter-spacing:.5em;opacity:0;text-shadow:0 1px 0 var(--cream)}
+  #ok{position:absolute;left:50%;top:18%;transform:translateX(-50%);font-size:22px;color:#2456A6;
+    font-weight:700;opacity:0}
+  #bottom{bottom:0;flex-direction:column;align-items:stretch;gap:0}
+  #stats{display:grid;grid-template-columns:repeat(6,1fr);border-top:1px solid var(--line);
+    background:rgba(242,238,230,.9);pointer-events:auto}
+  .stat{padding:10px 6px 8px;text-align:center;border-left:1px solid var(--line)}
+  .stat:first-child{border-left:none}
+  .stat .ico{font-size:13px;color:#8A7B5E}
+  .stat .v{font-size:clamp(18px,2.4vw,30px);font-weight:700;line-height:1.15;font-variant-numeric:tabular-nums}
+  .stat .k{font-size:10px;color:#8A7B5E;letter-spacing:.25em}
+  .stat.alert .v{color:var(--accent)}
+  #controls{display:flex;align-items:center;gap:12px;padding:10px 18px 14px;
+    background:rgba(242,238,230,.9);pointer-events:auto}
+  #playBtn{width:40px;height:40px;border-radius:50%;border:1px solid var(--ink);background:transparent;
+    color:var(--ink);font-size:15px;cursor:pointer;flex:none}
+  #playBtn:hover{background:var(--accent);border-color:var(--accent);color:#fff}
+  #scrub{flex:1;width:100%;-webkit-appearance:none;appearance:none;height:2px;background:var(--line);outline:none;cursor:pointer}
+  #scrub::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:16px;border-radius:50%;
+    background:var(--accent);border:3px solid var(--cream);box-shadow:0 0 0 1px var(--accent)}
+  #scrub::-moz-range-thumb{width:12px;height:12px;border-radius:50%;background:var(--accent);border:2px solid var(--cream)}
+  #ticks{display:flex;justify-content:space-between;font-size:10px;color:#8A7B5E;padding:0 2px;letter-spacing:.05em}
+  #clock{font-variant-numeric:tabular-nums;font-size:14px;flex:none;min-width:118px;text-align:right}
+  #clock b{color:var(--accent)}
+  @media (max-width:640px){
+    .stat .k{letter-spacing:.05em;font-size:8.5px} .stat .v{font-size:15px}
+    .stat{padding:7px 2px 6px} .pill{font-size:10.5px;padding:4px 8px}
+    #topbar{gap:7px} #clock{min-width:76px;font-size:12px}
+    #controls{gap:8px;padding:8px 10px 11px}
+  }
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<div id="labels">
+  <div class="dim" id="dimW" style="opacity:0"></div>
+  <div class="dim" id="dimD" style="opacity:0"></div>
+  <div class="dim" id="dimH" style="opacity:0"></div>
+  <div class="callout" id="co0" style="opacity:0"></div>
+  <div class="callout" id="co1" style="opacity:0"></div>
+  <div class="callout" id="co2" style="opacity:0"></div>
+  <div class="callout" id="co3" style="opacity:0"></div>
+  <div class="callout" id="co4" style="opacity:0"></div>
+  <div id="warn">⚠ ⚠ ⚠</div>
+  <div id="ok">0 ✓</div>
+</div>
+
+<div class="hud" id="topbar">
+  <span class="pill">T <b id="tNow">0.0</b> / 32.0s</span>
+  <span class="pill">▦ <b id="phaseNow">1</b> / 6</span>
+  <span class="pill">▤ <b id="viewNow">ISO</b></span>
+</div>
+
+<div class="hud" id="bottom">
+  <div id="stats">
+    <div class="stat"><div class="ico">▦</div><div class="v" id="sBricks">0</div><div class="k">BRICK</div></div>
+    <div class="stat"><div class="ico">◐</div><div class="v" id="sPhase">0</div><div class="k">PHASE</div></div>
+    <div class="stat"><div class="ico">▤</div><div class="v" id="sParts">0</div><div class="k">PART</div></div>
+    <div class="stat"><div class="ico">⏱</div><div class="v" id="sGen">0</div><div class="k">GEN MS</div></div>
+    <div class="stat"><div class="ico">✕</div><div class="v" id="sErr">0</div><div class="k">ERROR</div></div>
+    <div class="stat" id="sWarnCell"><div class="ico">⚠</div><div class="v" id="sWarn">0</div><div class="k">WARN</div></div>
+  </div>
+  <div id="controls">
+    <button id="playBtn" title="재생/일시정지 (Space)">▶</button>
+    <div style="flex:1">
+      <input id="scrub" type="range" min="0" max="32" step="0.01" value="0">
+      <div id="ticks"><span>0</span><span>7</span><span>13</span><span>17</span><span>23</span><span>29</span><span>32</span></div>
+    </div>
+    <div id="clock"><b id="clockT">0.00</b> s</div>
+  </div>
+</div>
+
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js" } }
+</script>
+<script type="module">
+import * as THREE from 'three';
+
+/* ============ 유틸 ============ */
+const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
+const lerp=(a,b,t)=>a+(b-a)*t;
+const sstep=(a,b,x)=>{ const t=clamp((x-a)/(b-a),0,1); return t*t*(3-2*t); };
+const bell=(a,b,c,d,x)=>sstep(a,b,x)*(1-sstep(c,d,x)); // 상승-유지-하강
+function mulberry32(seed){ return function(){ seed|=0; seed=seed+0x6D2B79F5|0;
+  let t=Math.imul(seed^seed>>>15,1|seed); t=t+Math.imul(t^t>>>7,61|t)^t;
+  return ((t^t>>>14)>>>0)/4294967296; }; }
+const rnd = mulberry32(20261209);
+const pick=a=>a[Math.floor(rnd()*a.length)];
+
+/* ============ 장면 기본 ============ */
+const stage=document.getElementById('stage');
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.outputColorSpace=THREE.SRGBColorSpace;
+renderer.toneMapping=THREE.NoToneMapping;
+stage.appendChild(renderer.domElement);
+
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0xF2EEE6);
+scene.fog=new THREE.Fog(0xF2EEE6, 260, 520);
+
+const VIEW=74; // 직교 아이소메트릭 기본 프레임 크기(모델 단위)
+const camera=new THREE.OrthographicCamera(-1,1,1,-1,0.1,1000);
+const ISO_DIR=new THREE.Vector3(1,0.92,1).normalize();
+const camTargetHome=new THREE.Vector3(0,7.5,8);
+
+const sun=new THREE.DirectionalLight(0xffffff,2.4); sun.position.set(60,90,40); scene.add(sun);
+scene.add(new THREE.HemisphereLight(0xfff6e8,0xd8cfbb,1.15));
+const fill=new THREE.DirectionalLight(0xdfe8ff,0.55); fill.position.set(-50,30,-60); scene.add(fill);
+
+/* 지면 (브릭 마당 바깥 무한 크림면) */
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(800,800),
+  new THREE.MeshLambertMaterial({color:0xEDE6D6}));
+ground.rotation.x=-Math.PI/2; ground.position.y=-0.18; scene.add(ground);
+
+/* 인왕산 실루엣 (브릭 아님 — 배경) */
+function mountain(points,color,z,op){
+  const s=new THREE.Shape(); s.moveTo(points[0][0],0);
+  for(const p of points) s.lineTo(p[0],p[1]);
+  s.lineTo(points[points.length-1][0],0); s.closePath();
+  const m=new THREE.Mesh(new THREE.ShapeGeometry(s),
+    new THREE.MeshBasicMaterial({color, transparent:true, opacity:op}));
+  m.position.set(0,-0.2,z); scene.add(m); return m;
+}
+mountain([[-110,8],[-78,30],[-54,20],[-36,44],[-20,30],[-8,52],[4,38],[18,56],[34,36],[52,46],[78,24],[110,12]],
+  0x8FA396,-54,0.34);
+mountain([[-110,4],[-70,22],[-44,12],[-24,32],[-12,18],[0,38],[14,22],[28,34],[50,16],[80,20],[110,6]],
+  0x5F7268,-40,0.62);
+
+/* ============ 브릭 생성 ============ */
+const genT0=performance.now();
+let errorCount=0;
+const PARTS=['월대','기둥','공포','지붕','마당'];
+const bricks=[]; // {part,kind,color,pos,size,euler,layer,hash,stud,warnKey?}
+const bbox={min:new THREE.Vector3(1e9,1e9,1e9),max:new THREE.Vector3(-1e9,-1e9,-1e9)};
+
+function brick(part,kind,x,y,z,sx,sy,sz,color,rx=0,ry=0,rz=0,stud=false){
+  const c=new THREE.Color(color);
+  // 색 변주 (시드 고정)
+  const v=0.94+rnd()*0.12; c.multiplyScalar(v);
+  const b={part,kind,color:c.clone(),homeColor:c.clone(),
+    pos:new THREE.Vector3(x,y,z), size:new THREE.Vector3(sx,sy,sz),
+    euler:new THREE.Euler(rx,ry,rz), layer:0, hash:rnd(), stud, idx:bricks.length,
+    fp:new THREE.Vector3(), fq:new THREE.Quaternion(), fscale:1, invSize:null};
+  bricks.push(b);
+  bbox.min.x=Math.min(bbox.min.x,x-Math.max(sx,sz)*0.75); bbox.max.x=Math.max(bbox.max.x,x+Math.max(sx,sz)*0.75);
+  bbox.min.y=Math.min(bbox.min.y,y-sy*0.75);            bbox.max.y=Math.max(bbox.max.y,y+Math.max(sx,Math.abs(rx)>0.01?sz*1.4:sy));
+  bbox.min.z=Math.min(bbox.min.z,z-Math.max(sx,sz)*0.75); bbox.max.z=Math.max(bbox.max.z,z+Math.max(sx,sz)*0.75);
+  return b;
+}
+
+/* 색상 팔레트 */
+const C={
+  stone:0x9B968A, stoneD:0x857F72, stoneL:0xABA596,
+  wood:0x8A5A34, beam:0x7A3B24,
+  vermilion:0xB33A22, vermilionL:0xC2543A,
+  danGreen:0x1F6B4A, danBlue:0x2456A6, danYellow:0xE3A81C, danRed:0xC0392B,
+  wallCream:0xEFE6D4, lattice:0x5C3D26,
+  roof:0x3C434E, roofL:0x49525E, ridge:0x2C3138,
+  yard:0xD9CEB2, yardD:0xC9BB9B, path:0xB8A982,
+  mountainHandled:true,
+};
+const DAN=[C.danGreen,C.danYellow,C.danRed,C.danBlue,C.danYellow,C.danGreen];
+
+/* 평면 타일 채움 (상면) */
+function tileField(part,kind,x0,x1,z0,z1,y,ts,th,colors,stud=true,skip=null){
+  for(let x=x0;x<x1-0.01;x+=ts) for(let z=z0;z<z1-0.01;z+=ts){
+    if(skip && skip(x+ts/2,z+ts/2)) continue;
+    brick(part,kind,x+ts/2,y,z+ts/2,ts-0.08,th,ts-0.08,pick(colors),0,0,0,stud);
+  }
+}
+/* 벽 코스 (직사각 둘레를 높이 쌓음) */
+function wallCourses(part,kind,cx,cz,hw,hd,y0,y1,bh,bd,colors,along=true){
+  const rows=Math.max(1,Math.round((y1-y0)/bh));
+  for(let r=0;r<rows;r++){
+    const y=y0+bh*(r+0.5);
+    const off=(r%2)*0.9;
+    // 앞뒤 (x 방향 벽)
+    for(let side=-1;side<=1;side+=2){
+      const z=cz+side*hd;
+      for(let x=-hw+0.9-off;x<hw-0.4;x+=1.8){
+        brick(part,kind,cx+x,y,z,1.72,bh-0.07,bd,pick(colors));
+      }
+    }
+    // 좌우 (z 방향 벽)
+    for(let side=-1;side<=1;side+=2){
+      const x=cx+side*hw;
+      for(let z=-hd+0.9-off;z<hd-0.4;z+=1.8){
+        brick(part,kind,x,y,cz+z,bd,bh-0.07,1.72,pick(colors));
+      }
+    }
+  }
+}
+
+/* ---------- 마당 (PART 4) ---------- */
+const YARD_SKIP=(x,z)=> (Math.abs(x)<26 && z>-19 && z<19); // 월대 아래 제외
+tileField(4,'마당타일',-27,27,-19,47,0.18,2.15,0.36,[C.yard,C.yard,C.yardD],true,YARD_SKIP);
+/* 중심 어도(길) */
+for(let z=19;z<47;z+=2.15) brick(4,'어도',0,0.42,z+1.07,3.4,0.3,2.07,C.path,0,0,0,true);
+/* 품계석 두 줄 */
+for(const sx of [-5.2,5.2]) for(let i=0;i<6;i++){
+  const z=24.5+i*3.6;
+  brick(4,'품계석',sx,0.95,z,1.5,1.55,0.45,i%2?C.stone:C.stoneD);
+  brick(4,'품계석받침',sx,0.32,z,1.9,0.35,0.8,C.stoneD);
+}
+
+/* ---------- 월대 2단 (PART 0) ---------- */
+function balustrade(cx,cz,hw,hd,y){
+  const post=(x,z)=>brick(0,'난간기둥',x,y+0.55,z,0.42,1.1,0.42,C.stoneD);
+  const railX=(x,z)=>brick(0,'난간손잡이',x,y+1.22,z,1.9,0.28,0.5,C.stoneL);
+  const railZ=(x,z)=>brick(0,'난간손잡이',x,y+1.22,z,0.5,0.28,1.9,C.stoneL);
+  for(let x=-hw;x<=hw;x+=1.9){ post(cx+x,cz-hd); post(cx+x,cz+hd); }
+  for(let z=-hd+1.9;z<=hd-1.9;z+=1.9){ post(cx-hw,cz+z); post(cx+hw,cz+z); }
+  for(let x=-hw+0.95;x<hw;x+=1.9){ railX(cx+x,cz-hd); railX(cx+x,cz+hd); }
+  for(let z=-hd+1.85;z<hd;z+=1.9){ railZ(cx-hw,cz+z); railZ(cx+hw,cz+z); }
+}
+/* 1단 */
+wallCourses(0,'월대석축',0,0,24,15,0.35,2.3,0.65,1.1,[C.stone,C.stoneD,C.stoneL]);
+tileField(0,'월대상면',-24,24,-15,15,2.47,2.0,0.34,[C.stoneL,C.stone],true,
+  (x,z)=>Math.abs(x)<20.5&&Math.abs(z)<12.5);
+balustrade(0,0,23.2,14.2,2.64);
+/* 2단 */
+wallCourses(0,'월대석축',0,0,20.5,12.5,2.3,4.15,0.62,1.0,[C.stone,C.stoneD]);
+tileField(0,'월대상면',-20.5,20.5,-12.5,12.5,4.32,2.0,0.34,[C.stoneL,C.stone],true,
+  (x,z)=>Math.abs(x)<18.3&&Math.abs(z)<10.3);
+balustrade(0,0,19.7,11.7,4.49);
+/* 계단 (정면 중앙, 1단·2단) */
+for(let i=0;i<3;i++) brick(0,'계단',0,0.7+i*0.62,15.9+i*1.15,7,0.62,1.5,C.stoneD);
+for(let i=0;i<3;i++) brick(0,'계단',0,2.9+i*0.6,13.3+i*1.1,5.6,0.6,1.4,C.stoneD);
+const FLOOR_Y=4.49;
+
+/* ---------- 기둥·창호 (PART 1) ---------- */
+const warnBricks=[];
+function columnAt(x,z,y0,y1,w,mainCol){
+  const segH=1.55, n=Math.max(2,Math.round((y1-y0)/segH));
+  brick(1,'주춧돌',x,y0+0.3,z,w+0.55,0.6,w+0.55,C.stoneD);
+  for(let i=0;i<n;i++){
+    const y=y0+0.6+segH*(i+0.5)+(y1-y0-0.6-segH*n)/2*(i/(n-1||1));
+    const bcol=i===n-1?C.vermilionL:mainCol;
+    const b=brick(1,'기둥',x,y,z,w,(y1-y0-0.6)/n-0.08,w,bcol);
+    if(mainCol===C.vermilion && x===0 && z>0 && y0===FLOOR_Y) warnBricks.push({b,seg:i,n});
+  }
+  /* 기둥머리 단청 띠 */
+  for(let i=0;i<3;i++) brick(1,'단청띠',x,y1+0.28+i*0.34,z,w+0.34,0.3,w+0.34,DAN[(i+ ((x>0)?2:0)+((z>0)?1:0))%6]);
+  return y1+1.3;
+}
+/* 하층 기둥: 정면5칸(x=-18..18, 간격9) 측면5칸(z=-10..10, 간격5) */
+const lowerColY1=11.0;
+for(const x of [-18,-9,0,9,18]){ columnAt(x,10,FLOOR_Y,lowerColY1,0.95,C.vermilion); columnAt(x,-10,FLOOR_Y,lowerColY1,0.95,C.vermilion); }
+for(const z of [-5,0,5]){ columnAt(-18,z,FLOOR_Y,lowerColY1,0.95,C.vermilion); columnAt(18,z,FLOOR_Y,lowerColY1,0.95,C.vermilion); }
+/* 하층 창호·벽 */
+function latticePanel(cx,cz,w,h,y0,rotY){
+  const horiz=rotY!==0;
+  const put=(u,y,su,sy,sv,col,kind='창호')=>{
+    if(horiz) brick(1,kind,cx,y,cz+u,sv,sy,su,col);
+    else brick(1,kind,cx+u,y,cz,su,sy,sv,col);
+  };
+  // 문틀
+  put(-w/2+0.28,y0+h/2,0.55,h,0.5,C.lattice); put(w/2-0.28,y0+h/2,0.55,h,0.5,C.lattice);
+  put(0,y0+h-0.28,w,0.55,0.5,C.lattice); put(0,y0+0.28,w,0.55,0.5,C.lattice);
+  // 종격자 + 횡격자
+  const nv=Math.floor(w/0.95);
+  for(let i=1;i<nv;i++) put(-w/2+i*(w/nv),y0+h/2,0.24,h-0.7,0.34,C.lattice);
+  const nh=Math.floor(h/0.95);
+  for(let i=1;i<nh;i++) put(0,y0+i*(h/nh),w-0.7,0.24,0.34,C.lattice);
+}
+for(const x of [-13.5,-4.5,4.5,13.5]) latticePanel(x,10.1,8.1,5.4,FLOOR_Y+0.7,0);
+for(const x of [-13.5,-4.5,4.5,13.5]) latticePanel(x,-10.1,8.1,5.4,FLOOR_Y+0.7,0);
+for(const z of [-7.5,-2.5,2.5,7.5]) latticePanel(-18.1,z,4.1,5.4,FLOOR_Y+0.7,1);
+for(const z of [-7.5,-2.5,2.5,7.5]) latticePanel(18.1,z,4.1,5.4,FLOOR_Y+0.7,1);
+/* 하층 내부 벽면(측면 상부 크림 띠) */
+wallCourses(1,'벽체',0,0,17.9,9.9,lowerColY1-0.4,lowerColY1+0.7,0.55,0.4,[C.wallCream]);
+
+/* 상층 기둥·벽 (중층 내부) */
+const upperFloorY=13.8, upperColY1=17.2;
+for(const x of [-13.5,-6.75,0,6.75,13.5]){ columnAt(x,7,upperFloorY,upperColY1,0.8,C.vermilionL); columnAt(x,-7,upperFloorY,upperColY1,0.8,C.vermilionL); }
+for(const z of [-3.5,0,3.5]){ columnAt(-13.5,z,upperFloorY,upperColY1,0.8,C.vermilionL); columnAt(13.5,z,upperFloorY,upperColY1,0.8,C.vermilionL); }
+for(const x of [-10.1,-3.4,3.4,10.1]) latticePanel(x,7.1,6.1,3.1,upperFloorY+0.6,0);
+for(const x of [-10.1,-3.4,3.4,10.1]) latticePanel(x,-7.1,6.1,3.1,upperFloorY+0.6,0);
+wallCourses(1,'벽체',0,0,13.4,6.9,upperColY1-0.2,upperColY1+0.9,0.55,0.4,[C.wallCream]);
+
+/* ---------- 공포·보 (PART 2) ---------- */
+function dougongRow(x0,x1,z,y,axis){
+  for(let x=x0;x<=x1+0.01;x+= (axis==='x'?3.0:0)){
+    if(axis==='z') break;
+    // 소목 쌓기: 하목(가로) → 상목(세로) → 끼움목
+    brick(2,'공포하목',x,y,z,2.5,0.5,0.9,pick([C.danGreen,C.danRed,C.danBlue]));
+    brick(2,'공포상목',x,y+0.55,z,0.9,0.5,2.3,pick([C.danGreen,C.danYellow]));
+    brick(2,'공포끼움',x,y+1.1,z,1.7,0.45,1.7,pick([C.danYellow,C.danGreen,C.danRed]));
+  }
+  if(axis==='z') for(let zz=x0;zz<=x1+0.01;zz+=3.0){
+    brick(2,'공포하목',z,y,zz,0.9,0.5,2.5,pick([C.danGreen,C.danRed,C.danBlue]));
+    brick(2,'공포상목',z,y+0.55,zz,2.3,0.5,0.9,pick([C.danGreen,C.danYellow]));
+    brick(2,'공포끼움',z,y+1.1,zz,1.7,0.45,1.7,pick([C.danYellow,C.danGreen,C.danRed]));
+  }
+}
+function beamRow(cx,cz,len,y,alongX){
+  const n=Math.floor(len/2.4);
+  for(let i=0;i<n;i++){
+    const u=-len/2+ (i+0.5)*(len/n);
+    if(alongX) brick(2,'보',cx+u,y,cz,len/n-0.15,0.85,0.8,C.beam);
+    else brick(2,'보',cx,y,cz+u,0.8,0.85,len/n-0.15,C.beam);
+    if(alongX) brick(2,'단청보띠',cx+u,y+0.62,cz,len/n-0.15,0.32,0.95,DAN[[0,4,2][i%3]]);
+    else brick(2,'단청보띠',cx,y+0.62,cz+u,0.95,0.32,len/n-0.15,DAN[[0,4,2][i%3]]);
+  }
+}
+const lowerEaveY=lowerColY1+1.3, upperEaveY=upperColY1+1.3;
+dougongRow(-18,18,10.4,lowerEaveY,'x'); dougongRow(-18,18,-10.4,lowerEaveY,'x');
+dougongRow(-10,10,-18.4,lowerEaveY,'z'); dougongRow(-10,10,18.4,lowerEaveY,'z');
+beamRow(0,10.4,37.5,lowerEaveY+1.75,true); beamRow(0,-10.4,37.5,lowerEaveY+1.75,true);
+beamRow(-18.4,0,20.5,lowerEaveY+1.75,false); beamRow(18.4,0,20.5,lowerEaveY+1.75,false);
+dougongRow(-13.5,13.5,7.4,upperEaveY,'x'); dougongRow(-13.5,13.5,-7.4,upperEaveY,'x');
+beamRow(0,7.4,28,upperEaveY+1.75,true); beamRow(0,-7.4,28,upperEaveY+1.75,true);
+beamRow(-13.9,0,14.5,upperEaveY+1.75,false); beamRow(13.9,0,14.5,upperEaveY+1.75,false);
+
+/* ---------- 지붕 (PART 3) 팔작지붕 ---------- */
+function roofSlope(cx,cy,cz,W,D,Wtop,Dtop,rise,eaveLift,side){
+  // side: 'front'|'back'|'left'|'right'
+  const slopeRun = (side==='front'||side==='back') ? (D-Dtop)/2 : (W-Wtop)/2;
+  const slopeLen = Math.hypot(slopeRun, rise);
+  const ang = Math.atan2(rise, slopeRun);
+  const stepsV = Math.max(3, Math.round(slopeLen/1.15));
+  const isFB = (side==='front'||side==='back');
+  const eaveOut = isFB ? D/2 : W/2;
+  const topOut  = isFB ? Dtop/2 : Wtop/2;
+  for(let vi=0;vi<stepsV;vi++){
+    const s=(vi+0.5)/stepsV; // 0=처마끝, 1=정상부
+    const out=lerp(eaveOut, topOut, s);
+    const halfW = isFB ? lerp(W/2, Wtop/2, s) : lerp(W/2, Wtop/2, s);
+    const depthHalf = isFB ? out : lerp(D/2,Dtop/2,s);
+    const yBase = cy + rise*s;
+    const alongHalf = isFB ? halfW : depthHalf;
+    const bl = 1.75;
+    const n=Math.max(2,Math.floor((alongHalf*2)/bl));
+    for(let i=0;i<n;i++){
+      const u=-alongHalf + (i+0.5)*(alongHalf*2/n);
+      // 처마 곡선 + 추녀 솟음: 처마단에서 모서리로 갈수록 위로
+      const edge = clamp((Math.abs(u)/Math.max(alongHalf,0.001)-0.55)/0.45,0,1);
+      const lift = eaveLift * Math.pow(1-s,2.2) * Math.pow(edge,2.0);
+      const y = yBase + lift;
+      const col = (vi===0)? C.roofL : pick([C.roof,C.roof,C.roofL]);
+      const bw = (alongHalf*2/n)-0.07;
+      if(side==='front') brick(3,'지붕널',cx+u,y,cz+out,slopeLen/stepsV*0+ bw,0.42,1.12,col, ang,0,0);
+      else if(side==='back') brick(3,'지붕널',cx+u,y,cz-out,bw,0.42,1.12,col,-ang,0,0);
+      else if(side==='right') brick(3,'지붕널',cx+out,y,cz+u,1.12,0.42,bw,col,0,0,-ang);
+      else brick(3,'지붕널',cx-out,y,cz+u,1.12,0.42,bw,col,0,0,ang);
+      // 타일 골(세로 줄) 능선: 일정 간격마다 돌출 골브릭
+      if(i%2===0){
+        const gy=y+0.30;
+        if(side==='front') brick(3,'기와골',cx+u,gy,cz+out,bw*0.32,0.22,1.12,C.ridge, ang,0,0);
+        else if(side==='back') brick(3,'기와골',cx+u,gy,cz-out,bw*0.32,0.22,1.12,C.ridge,-ang,0,0);
+        else if(side==='right') brick(3,'기와골',cx+out,gy,cz+u,1.12,0.22,bw*0.32,C.ridge,0,0,-ang);
+        else brick(3,'기와골',cx-out,gy,cz+u,1.12,0.22,bw*0.32,C.ridge,0,0,ang);
+      }
+    }
+  }
+}
+function hipRidge(cx,cy,cz,W,D,Wtop,Dtop,rise,eaveLift){
+  // 4개 추녀(모서리) 기와: 대각선 방향으로 배치
+  const corners=[[1,1],[1,-1],[-1,1],[-1,-1]];
+  for(const [sx,sz] of corners){
+    const ex=sx*W/2, ez=sz*D/2, tx=sx*Wtop/2, tz=sz*Dtop/2;
+    const len=Math.hypot(ex-tx,ez-tz,rise);
+    const n=Math.max(3,Math.round(len/1.5));
+    const ry=Math.atan2(tz-ez, tx-ex); // 수평각 근사
+    for(let i=0;i<n;i++){
+      const s=(i+0.5)/n;
+      const x=lerp(ex,tx,s), z=lerp(ez,tz,s);
+      const edgePow=Math.pow(1-s,2.2);
+      const y=cy+rise*s + eaveLift*0.85*edgePow;
+      brick(3,'추녀',cx+x,y+0.15,cz+z,1.25,0.48,0.8,C.ridge,0,-ry,0);
+    }
+  }
+}
+function buildRoof(cx,cy,cz,W,D,Wtop,Dtop,rise,eaveLift){
+  roofSlope(cx,cy,cz,W,D,Wtop,Dtop,rise,eaveLift,'front');
+  roofSlope(cx,cy,cz,W,D,Wtop,Dtop,rise,eaveLift,'back');
+  roofSlope(cx,cy,cz,W,D,Wtop,Dtop,rise,eaveLift,'left');
+  roofSlope(cx,cy,cz,W,D,Wtop,Dtop,rise,eaveLift,'right');
+  hipRidge(cx,cy,cz,W,D,Wtop,Dtop,rise,eaveLift);
+  // 박공(팔작 측면 삼각벽): 용마루 끝 아래 수직 삼각면
+  for(const sx of [-1,1]) for(let i=0;i<3;i++){
+    const yy=cy+rise*(0.58+i*0.17);
+    const dep=Math.max(1.6, D*0.36*(1-i*0.30));
+    brick(3,'박공벽',cx+sx*(Wtop/2-0.2),yy,cz,0.55,rise*0.20,dep,C.wallCream);
+  }
+  // 용마루
+  const nR=Math.floor(Wtop/1.8);
+  for(let i=0;i<nR;i++){
+    const x=cx-Wtop/2+(i+0.5)*(Wtop/nR);
+    brick(3,'용마루',x,cy+rise+0.55,cz,Wtop/nR-0.1,0.62,1.5,C.ridge);
+  }
+  // 치미 (마루 끝 장식)
+  for(const sx of [-1,1]){
+    brick(3,'치미',cx+sx*(Wtop/2+0.4),cy+rise+1.15,cz,0.8,1.7,1.5,C.ridge);
+    brick(3,'치미꼭지',cx+sx*(Wtop/2+0.4),cy+rise+2.15,cz,0.55,0.7,1.1,C.roofL);
+  }
+  // 내림마루 (박공에서 용마루로)
+  for(const sx of [-1,1]){
+    const n2=4;
+    for(let i=0;i<n2;i++){
+      const s=i/(n2-1||1);
+      const x=cx+sx*lerp(W/2-1.5, Wtop/2, s);
+      brick(3,'내림마루',x,cy+rise*(0.35+0.65*s)+eaveLift*0.4*(1-s),cz,1.6,0.5,0.95,C.ridge,0,0,sx*0.35);
+    }
+  }
+}
+buildRoof(0, lowerEaveY+1.55, 0, 44,27, 30,0, 2.7, 1.4);   // 하층 지붕
+buildRoof(0, upperEaveY+1.55, 0, 35,20, 22,0, 3.3, 1.2);    // 상층 지붕
+
+/* 경고 기둥의 보강 브릭 (17–23s에만 등장, 전체 브릭 수에 포함해 셈) */
+const warnSeg = warnBricks[Math.floor(warnBricks.length/2)] || warnBricks[0];
+const braceBrick = brick(1,'보강목', warnSeg.b.pos.x+0.95, warnSeg.b.pos.y, warnSeg.b.pos.z+1.35,
+  1.3, warnSeg.b.size.y*0.92, 1.3, 0xE8612C);
+braceBrick.isBrace=true;
+
+/* 층(layer) 판정: 파트 + 높이 정규화 */
+const yMin=bbox.min.y, yMax=bbox.max.y;
+for(const b of bricks){
+  const hNorm=clamp((b.pos.y-yMin)/Math.max(0.001,(yMax-yMin)),0,1);
+  b.layer = clamp(b.part*0.22 + hNorm*0.55 + b.hash*0.08, 0, 1.6);
+  b.hNorm = hNorm;
+  // 인벤토리 셀 (파트→종류 순 정렬용 키)
+  b.invKey = b.part*1000 + b.kind.length*37 + b.hash*10;
+}
+/* 파트별 개수 (실제로 센 값) */
+const partCounts=[0,0,0,0,0];
+for(const b of bricks) partCounts[b.part]++;
+const kindCounts={};
+for(const b of bricks) kindCounts[b.kind]=(kindCounts[b.kind]||0)+1;
+
+/* 인벤토리 격자 좌표 할당 (종류별 정렬) */
+const sorted=[...bricks].filter(b=>!b.isBrace).sort((p,q)=>
+  (p.part-q.part) || p.kind.localeCompare(q.kind,'ko') || (p.pos.y-q.pos.y) || (p.hash-q.hash));
+const INV_COLS=72, INV_CELL=0.68;
+const invRight=new THREE.Vector3(1,0,-1).normalize();
+const invUp=new THREE.Vector3().crossVectors(ISO_DIR, invRight).normalize();
+const invCenter=camTargetHome.clone().addScaledVector(ISO_DIR,20);
+sorted.forEach((b,i)=>{
+  const col=i%INV_COLS, row=Math.floor(i/INV_COLS);
+  const rows=Math.ceil(sorted.length/INV_COLS);
+  b.invPos=invCenter.clone()
+    .addScaledVector(invRight,(col-(INV_COLS-1)/2)*INV_CELL)
+    .addScaledVector(invUp,-(row-(rows-1)/2)*INV_CELL);
+  const mx=Math.max(b.size.x,b.size.y,b.size.z);
+  b.invSize=b.size.clone().multiplyScalar(0.55/Math.max(0.001,mx));
+});
+braceBrick.invPos=braceBrick.pos.clone();
+braceBrick.invSize=braceBrick.size.clone();
+
+const genMs=Math.max(1,Math.round(performance.now()-genT0));
+
+/* ============ InstancedMesh ============ */
+const boxGeo=new THREE.BoxGeometry(1,1,1);
+const boxMat=new THREE.MeshLambertMaterial({vertexColors:false});
+const boxMesh=new THREE.InstancedMesh(boxGeo, boxMat, bricks.length);
+boxMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+scene.add(boxMesh);
+
+/* 스터드: 브릭 상면에 원기둥 */
+const studGeo=new THREE.CylinderGeometry(0.30,0.30,0.22,10);
+const studMat=new THREE.MeshLambertMaterial({});
+// 스터드 인스턴스 목록 (브릭 인덱스, 오프셋)
+const studList=[];
+for(const b of bricks){
+  if(!b.stud || b.isBrace) continue;
+  const nx=clamp(Math.round(b.size.x/1.6),1,3), nz=clamp(Math.round(b.size.z/1.6),1,3);
+  for(let ix=0;ix<nx;ix++) for(let iz=0;iz<nz;iz++){
+    const ox=(nx===1?0:(ix/(nx-1)-0.5)*b.size.x*0.55);
+    const oz=(nz===1?0:(iz/(nz-1)-0.5)*b.size.z*0.55);
+    studList.push({b,ox,oz});
+  }
+}
+const studMesh=new THREE.InstancedMesh(studGeo, studMat, Math.max(1,studList.length));
+studMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+scene.add(studMesh);
+boxMesh.setColorAt && boxMesh.instanceColor; // 초기화용 아래에서 설정
+
+/* 바운딩 박스 선 */
+const bldBox={min:new THREE.Vector3(1e9,1e9,1e9),max:new THREE.Vector3(-1e9,-1e9,-1e9)};
+for(const b of bricks){ if(b.part===4) continue;
+  bldBox.min.x=Math.min(bldBox.min.x,b.pos.x-b.size.x/2); bldBox.max.x=Math.max(bldBox.max.x,b.pos.x+b.size.x/2);
+  bldBox.min.y=Math.min(bldBox.min.y,b.pos.y-b.size.y/2); bldBox.max.y=Math.max(bldBox.max.y,b.pos.y+b.size.y/2);
+  bldBox.min.z=Math.min(bldBox.min.z,b.pos.z-b.size.z/2); bldBox.max.z=Math.max(bldBox.max.z,b.pos.z+b.size.z/2);
+}
+const bbGeo=new THREE.EdgesGeometry(new THREE.BoxGeometry(1,1,1));
+const bbMat=new THREE.LineBasicMaterial({color:0xE8612C, transparent:true, opacity:0});
+const bboxLines=new THREE.LineSegments(bbGeo, bbMat);
+{
+  const w=bldBox.max.x-bldBox.min.x, h=bldBox.max.y-bldBox.min.y, d=bldBox.max.z-bldBox.min.z;
+  bboxLines.scale.set(w,h,d);
+  bboxLines.position.set((bldBox.min.x+bldBox.max.x)/2,(bldBox.min.y+bldBox.max.y)/2,(bldBox.min.z+bldBox.max.z)/2);
+}
+scene.add(bboxLines);
+
+/* 지시선 (파트 지시선) */
+const leaderGeo=new THREE.BufferGeometry();
+const leaderPos=new Float32Array(5*2*3);
+leaderGeo.setAttribute('position', new THREE.BufferAttribute(leaderPos,3));
+const leaderMat=new THREE.LineBasicMaterial({color:0xE8612C, transparent:true, opacity:0});
+const leaders=new THREE.LineSegments(leaderGeo, leaderMat);
+scene.add(leaders);
+const partCentroid=PARTS.map((_,p)=>{
+  const bs=bricks.filter(b=>b.part===p);
+  const c=new THREE.Vector3();
+  for(const b of bs) c.add(b.pos);
+  return c.multiplyScalar(1/Math.max(1,bs.length));
+});
+
+/* 경고 링 (문제 결합부 표시) */
+const warnRing=new THREE.Mesh(new THREE.TorusGeometry(1.5,0.12,8,32),
+  new THREE.MeshBasicMaterial({color:0xE8612C, transparent:true, opacity:0}));
+warnRing.position.copy(warnSeg.b.pos); warnRing.rotation.x=Math.PI/2;
+scene.add(warnRing);
+
+/* ============ 타임라인 (0–32s, 결정적) ============ */
+const DUR=32;
+const CM_PER_UNIT=100; // 모델 단위→cm 환산 (모델 공간 기준, 실측 궁궐 수치가 아님)
+const dimWcm=Math.round((bldBox.max.x-bldBox.min.x)*CM_PER_UNIT);
+const dimDcm=Math.round((bldBox.max.z-bldBox.min.z)*CM_PER_UNIT);
+const dimHcm=Math.round((bldBox.max.y-bldBox.min.y)*CM_PER_UNIT);
+
+const _m=new THREE.Matrix4(), _q=new THREE.Quaternion(), _e=new THREE.Euler(),
+      _p=new THREE.Vector3(), _s=new THREE.Vector3(), _c=new THREE.Color(),
+      _mono=new THREE.Color(0xCFC8B8), _orange=new THREE.Color(0xE8612C), _blue=new THREE.Color(0x2456A6);
+const _qId=new THREE.Quaternion();
+const _tmpV=new THREE.Vector3();
+const _tmpV2=new THREE.Vector3();
+
+function phaseOf(t){
+  if(t<7) return 1; if(t<13) return 2; if(t<17) return 3;
+  if(t<23) return 4; if(t<29) return 5; return 6;
+}
+
+function applyTime(t){
+  const explode = bell(2.6,4.4,5.4,7.0,t);
+  const wire = bell(7.0,8.4,12.0,13.0,t);
+  const mono = bell(13.0,14.6,16.6,18.0,t);
+  const sweep = clamp((t-7)/6,0,1); // 결합부 스윕 아래→위
+  const warnEnv = bell(17.0,17.7,20.6,21.4,t);
+  const braceEnv = sstep(19.6,20.8,t)*(1-sstep(22.4,23.0,t));
+  const invEnvBase = bell(23.0,24.6,27.6,29.2,t);
+
+  boxMat.wireframe = wire>0.45;
+  studMat.wireframe = wire>0.45;
+  bbMat.opacity = (1-sstep(6.2,7.0,t))*0.95;
+  leaderMat.opacity = mono*0.9;
+
+  const invCols=INV_COLS;
+  for(const b of bricks){
+    // --- 위치 이동 ---
+    _p.copy(b.pos);
+    // 층별 수직 분해 + 반경 확산
+    const radial=0.14;
+    _p.y += (b.layer-0.75)*7.5*explode;
+    _p.x += (b.pos.x)*radial*explode*0.55;
+    _p.z += (b.pos.z)*radial*explode*0.55;
+    // 인벤토리: 파트/개체별 스태거
+    const stag = sstep(0,1, clamp(invEnvBase*1.45 - (b.part*0.045 + b.hash*0.12),0,1));
+    let spin = explode*Math.PI*1.1*b.hash + stag*Math.PI*2*b.hash;
+    if(b.invPos && stag>0){
+      _p.lerp(b.invPos, stag);
+    }
+    // 회전: 기본 오일러 + 스핀(Y)
+    _e.copy(b.euler); _e.y += spin;
+    _q.setFromEuler(_e);
+    if(b.invPos && stag>0) _q.slerp(_qId, stag); // 인벤토리 격자 방향으로 정렬
+    // 스케일: 모노 구간 비지붕 축소, 보강목 등장 제어
+    let sc=1;
+    if(mono>0 && b.part!==3) sc = 1-mono*0.62;
+    if(b.isBrace) sc = Math.max(0.0001, braceEnv);
+    _s.copy(b.size).multiplyScalar(sc);
+    if(b.invSize && stag>0) _s.lerp(b.invSize, stag);
+    b.fp.copy(_p); b.fq.copy(_q); b.fscale=sc;
+
+    _m.compose(_p,_q,_s);
+    boxMesh.setMatrixAt(b.idx,_m);
+
+    // --- 색상 ---
+    _c.copy(b.homeColor);
+    if(originalMonoBlend(b,mono)) _c.lerp(_mono, mono*0.82*(b.part===3?0.25:0.82));
+    if(wire>0.02){
+      // 결합부 스윕: 높이에 따라 주황→파랑 하이라이트
+      const heat = clamp(1-Math.abs(b.hNorm - sweep*1.08)*3.2,0,1)*wire;
+      if(heat>0){
+        _tmpV2.set(0,0,0);
+        const hc = _orange.clone().lerp(_blue, clamp(b.hNorm*1.15,0,1));
+        _c.lerp(hc, heat*0.9);
+      }
+    }
+    if(b===warnSeg.b && warnEnv>0){
+      const pulse=0.65+0.35*Math.sin(t*14);
+      _c.lerp(_orange, warnEnv*(0.55+0.45*pulse));
+    }
+    boxMesh.setColorAt(b.idx,_c);
+  }
+  boxMesh.instanceMatrix.needsUpdate=true;
+  if(boxMesh.instanceColor) boxMesh.instanceColor.needsUpdate=true;
+
+  // 스터드: 소속 브릭 최종 변환에 얹음 (축소·회전·인벤토리 스케일 반영)
+  for(let i=0;i<studList.length;i++){
+    const st=studList[i], b=st.b;
+    const ss=b.fscale*clamp(Math.max(b.size.x,b.size.z)/1.9,0.55,1.25);
+    _tmpV.set(st.ox, b.size.y/2+0.10, st.oz).multiplyScalar(b.fscale).applyQuaternion(b.fq).add(b.fp);
+    _s.set(ss,ss*(b.fscale>0?1:1),ss);
+    if(b.invSize && b.invPos && b.fp.distanceTo(b.invPos)<0.01) _s.set(0.0001,0.0001,0.0001);
+    _m.compose(_tmpV,b.fq,_s);
+    studMesh.setMatrixAt(i,_m);
+    studMesh.setColorAt(i,_c.copy(b.homeColor).multiplyScalar(0.96));
+  }
+  studMesh.instanceMatrix.needsUpdate=true;
+  if(studMesh.instanceColor) studMesh.instanceColor.needsUpdate=true;
+
+  // 경고 링
+  warnRing.material.opacity = warnEnv*0.95;
+  const rs=1+0.12*Math.sin(t*10); warnRing.scale.set(rs,rs,rs);
+
+  // 카메라: 기본 ISO ↔ 기둥 클로즈업 (같은 아이소 각도, 줌만)
+  const close = bell(17.0,18.6,22.0,23.0,t);
+  const viewSize = lerp(VIEW, 17, close);
+  const target = camTargetHome.clone().lerp(new THREE.Vector3(warnSeg.b.pos.x, warnSeg.b.pos.y+0.5, warnSeg.b.pos.z+2.5), close);
+  camera.position.copy(target).addScaledVector(ISO_DIR, 220);
+  camera.up.set(0,1,0); camera.lookAt(target);
+  resizeCamera(viewSize);
+
+  // HUD 수치
+  const ph=phaseOf(t);
+  const warnCount = (t>=17 && t<20.8)?1:0;
+  el.tNow.textContent=t.toFixed(1);
+  el.phaseNow.textContent=ph;
+  el.viewNow.textContent = close>0.5?'柱 CLOSE-UP':'ISO';
+  el.clockT.textContent=t.toFixed(2);
+  el.sPhase.textContent=ph;
+  el.sWarn.textContent=warnCount;
+  el.sWarnCell.classList.toggle('alert', warnCount>0);
+  // 통계 카운트업 (29–32s 최종 카운트업 구간; 그 전에는 실시간 단계 수치)
+  let shownBricks=bricks.length, shownParts=5;
+  if(t>=29){
+    const k=sstep(29,31.4,t);
+    shownBricks=Math.round(bricks.length*k);
+    shownParts=Math.round(5*k);
+  }
+  el.sBricks.textContent=shownBricks.toLocaleString('ko-KR');
+  el.sParts.textContent=shownParts;
+  el.sGen.textContent=genMs;
+  el.sErr.textContent=errorCount;
+  el.warn.style.opacity = warnEnv>0.1? String(clamp(warnEnv,0,1)) : 0;
+  el.ok.style.opacity = (t>=20.8 && t<23)? String(sstep(20.8,21.4,t)*(1-sstep(22.4,23,t))) : 0;
+
+  // 치수 라벨 (0–7s 카운트업)
+  const dimEnv=(1-sstep(6.0,7.0,t));
+  const dimK=sstep(0.4,4.2,t);
+  el.dimW.style.opacity=dimEnv; el.dimD.style.opacity=dimEnv; el.dimH.style.opacity=dimEnv;
+  el.dimW.innerHTML=Math.round(dimWcm*dimK).toLocaleString('ko-KR')+'<small>cm</small>';
+  el.dimD.innerHTML=Math.round(dimDcm*dimK).toLocaleString('ko-KR')+'<small>cm</small>';
+  el.dimH.innerHTML=Math.round(dimHcm*dimK).toLocaleString('ko-KR')+'<small>cm</small>';
+  placeLabel(el.dimW, new THREE.Vector3((bldBox.min.x+bldBox.max.x)/2, bldBox.min.y-1.8, bldBox.max.z+1.6), t);
+  placeLabel(el.dimD, new THREE.Vector3(bldBox.max.x+2.2, bldBox.min.y+2.0, (bldBox.min.z+bldBox.max.z)/2), t);
+  placeLabel(el.dimH, new THREE.Vector3(bldBox.min.x-2.0, (bldBox.min.y+bldBox.max.y)/2, bldBox.max.z*0.55), t);
+
+  // 지시선 라벨 (13–23s 모노 구간 파트 개수)
+  for(let p=0;p<5;p++){
+    const ce=el['co'+p];
+    ce.style.opacity = mono>0.15? String(mono) : 0;
+    ce.innerHTML = `${PARTS[p]} <b>${partCounts[p].toLocaleString('ko-KR')}</b>`;
+    const anchor = partCentroid[p].clone(); anchor.x += (p%2? 6:-6);
+    placeLabel(ce, anchor, t);
+    leaderPos[p*6+0]=partCentroid[p].x; leaderPos[p*6+1]=partCentroid[p].y; leaderPos[p*6+2]=partCentroid[p].z;
+    leaderPos[p*6+3]=anchor.x; leaderPos[p*6+4]=anchor.y; leaderPos[p*6+5]=anchor.z;
+  }
+  leaderGeo.attributes.position.needsUpdate=true;
+}
+function originalMonoBlend(b,mono){ return mono>0 && !b.isBrace; }
+
+const el={};
+for(const id of ['tNow','phaseNow','viewNow','clockT','sBricks','sPhase','sParts','sGen','sErr','sWarn','sWarnCell','warn','ok','dimW','dimD','dimH','co0','co1','co2','co3','co4'])
+  el[id]=document.getElementById(id);
+
+const _proj=new THREE.Vector3();
+function placeLabel(elm, world, t){
+  _proj.copy(world).project(camera);
+  const x=(_proj.x*0.5+0.5)*innerWidth, y=(-_proj.y*0.5+0.5)*innerHeight;
+  elm.style.left=x+'px'; elm.style.top=y+'px';
+}
+
+function resizeCamera(viewSize=VIEW){
+  const a=innerWidth/Math.max(1,innerHeight);
+  const w=viewSize*a, h=viewSize;
+  camera.left=-w/2; camera.right=w/2; camera.top=h/2; camera.bottom=-h/2;
+  camera.updateProjectionMatrix();
+}
+function resize(){
+  renderer.setSize(innerWidth,innerHeight);
+  resizeCamera(currentView); 
+}
+let currentView=VIEW;
+
+/* ============ 재생 컨트롤 ============ */
+let timeNow=0, playing=true;
+const scrub=document.getElementById('scrub');
+const playBtn=document.getElementById('playBtn');
+function setPlaying(p){ playing=p; playBtn.textContent=p?'❚❚':'▶'; }
+playBtn.addEventListener('click',()=>{
+  if(!playing && timeNow>=DUR-0.01) timeNow=0;
+  setPlaying(!playing);
+});
+scrub.addEventListener('input',()=>{ timeNow=parseFloat(scrub.value); setPlaying(false); });
+addEventListener('keydown',e=>{
+  if(e.code==='Space' && e.target===document.body){ e.preventDefault(); playBtn.click(); }
+  if(e.code==='ArrowRight'){ timeNow=clamp(timeNow+1,0,DUR); setPlaying(false); }
+  if(e.code==='ArrowLeft'){ timeNow=clamp(timeNow-1,0,DUR); setPlaying(false); }
+});
+addEventListener('resize',resize);
+resize(); setPlaying(true);
+/* ?t=숫자 로 특정 프레임에 정지 (캡처·검사·스크럽 확인용) */
+{ const qt=parseFloat(new URLSearchParams(location.search).get('t'));
+  if(Number.isFinite(qt)){ timeNow=clamp(qt,0,DUR); setPlaying(false); scrub.value=timeNow; } }
+
+/* 생성 정보를 전역에 노출 (자동 검사·검증용) */
+window.__palace={
+  bricks:bricks.length, partCounts, kindCounts, genMs, errorCount,
+  dimCm:[dimWcm,dimDcm,dimHcm],
+  warnBrick:{x:warnSeg.b.pos.x,y:warnSeg.b.pos.y,z:warnSeg.b.pos.z,kind:warnSeg.b.kind},
+  duration:DUR,
+  setTime(t){ timeNow=clamp(t,0,DUR); setPlaying(false); applyTime(timeNow); currentView=parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--x')||64); },
+};
+
+let last=performance.now();
+function loop(now){
+  requestAnimationFrame(loop);
+  const dt=Math.min(0.05,(now-last)/1000); last=now;
+  if(playing){
+    timeNow+=dt;
+    if(timeNow>=DUR){ timeNow=DUR; setPlaying(false); }
+  }
+  scrub.value=timeNow;
+  // 현재 뷰 크기를 투영기에 유지 (클로즈업 줌)
+  applyTime(timeNow);
+  // applyTime이 내부에서 카메라를 재계산하므로 currentView 동기화
+  renderer.render(scene,camera);
+}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
